@@ -78,6 +78,7 @@ export function layout(opts: LayoutOptions): string {
 
   const nav = [
     ['/', '首页'],
+    ['/posts', '文章'],
     ['/tags', '标签'],
     ['/about', '关于'],
     ['/admin', '后台'],
@@ -183,19 +184,19 @@ export function pager(base: string, page: number, totalPages: number): string {
 export interface HomeData {
   posts: PostRow[];
   latest: PostRow | null;
-  page: number;
-  totalPages: number;
   totalPosts: number;
   tagCount: number;
   lastUpdated: string | null;
   totalViews: number;
 }
 
+const HOME_CARDS = 6;
+
 export function homePage(settings: Settings, url: URL, data: HomeData): string {
   const origin = originOf(settings, url);
   const siteTitle = settings.site_title || 'NEXUS';
   const featured = data.latest;
-  const rest = featured ? data.posts.filter((p) => p.id !== featured.id) : data.posts;
+  const rest = (featured ? data.posts.filter((p) => p.id !== featured.id) : data.posts).slice(0, HOME_CARDS);
 
   const featuredHtml = featured
     ? `<div class="featured">
@@ -247,11 +248,11 @@ export function homePage(settings: Settings, url: URL, data: HomeData): string {
         <div class="kicker">最新</div>
         <h2>最新发布</h2>
       </div>
-      <a class="more" href="/tags">按标签浏览 →</a>
+      <a class="more" href="/posts">全部文章 →</a>
     </div>
     ${featuredHtml}
     ${rest.length ? `<div class="post-grid">${rest.map(postCard).join('')}</div>` : featured ? '' : `<div class="empty"><div class="big">暂无数据</div><p>还没有已发布的文章。</p></div>`}
-    ${pager('/', data.page, data.totalPages)}
+    ${rest.length ? `<div style="display:flex;justify-content:center;margin-top:30px"><a class="btn ghost" href="/posts">查看全部 ${data.totalPosts} 篇文章 ${ICON.arrow}</a></div>` : ''}
   </section>
 </main>`;
 
@@ -259,7 +260,7 @@ export function homePage(settings: Settings, url: URL, data: HomeData): string {
     settings,
     title: `${siteTitle} · ${settings.site_tagline}`,
     description: settings.site_description,
-    canonical: data.page > 1 ? `/?page=${data.page}` : '/',
+    canonical: '/',
     origin,
     active: '/',
     content,
@@ -342,6 +343,7 @@ export interface ListData {
   totalPages: number;
   base: string;
   empty?: string;
+  active?: string;
 }
 
 export function listPage(settings: Settings, url: URL, data: ListData): string {
@@ -366,6 +368,7 @@ export function listPage(settings: Settings, url: URL, data: ListData): string {
     canonical: data.base,
     origin,
     content,
+    active: data.active,
   });
 }
 
@@ -457,6 +460,7 @@ ${items}
 export function sitemap(origin: string, posts: PostRow[], tags: string[]): string {
   const urls = [
     `<url><loc>${origin}/</loc><changefreq>daily</changefreq></url>`,
+    `<url><loc>${origin}/posts</loc><changefreq>daily</changefreq></url>`,
     `<url><loc>${origin}/tags</loc></url>`,
     `<url><loc>${origin}/about</loc></url>`,
     ...posts.map(

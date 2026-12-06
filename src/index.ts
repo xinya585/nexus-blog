@@ -34,9 +34,6 @@ async function publishedPosts(env: Env, limit: number, offset = 0): Promise<Post
 router.get('/', async (ctx) => {
   const { env, url } = ctx;
   const settings = await loadSettings(env);
-  const perPage = Math.min(24, Math.max(3, parseInt(settings.posts_per_page || '9', 10) || 9));
-  const { page, size, offset } = { ...parsePagination(url, perPage, 24), size: perPage };
-  const realOffset = (page - 1) * perPage;
 
   const agg = await env.DB.prepare(
     `SELECT COUNT(*) AS total, COALESCE(SUM(views),0) AS views, MAX(updated_at) AS updated
@@ -46,24 +43,49 @@ router.get('/', async (ctx) => {
     `SELECT COUNT(DISTINCT t.tag) AS n FROM post_tags t JOIN posts p ON p.id = t.post_id WHERE p.status = 'published'`,
   ).first<{ n: number }>();
 
-  const posts = await publishedPosts(env, perPage, realOffset);
+  // 首页只展示一条置顶 + 六张卡片，完整列表交给 /posts
+  const posts = await publishedPosts(env, 7, 0);
   const total = Number(agg?.total || 0);
-  const totalPages = Math.max(1, Math.ceil(total / perPage));
-  const latest = page === 1 ? await env.DB.prepare(
-    `SELECT * FROM posts WHERE status = 'published' ORDER BY COALESCE(published_at, created_at) DESC LIMIT 1`,
-  ).first<PostRow>() : null;
 
   const body = homePage(settings, url, {
     posts,
-    latest: latest || null,
-    page,
-    totalPages,
+    latest: posts[0] || null,
     totalPosts: total,
     tagCount: Number(tagAgg?.n || 0),
     lastUpdated: agg?.updated || null,
     totalViews: Number(agg?.views || 0),
   });
   return html(body, 200, { 'cache-control': 'public, max-age=30, s-maxage=60' });
+});
+
+router.get('/posts', async (ctx) => {
+  const { env, url } = ctx;
+  const settings = await loadSettings(env);
+  const { page, size, offset } = parsePagination(url, 12, 36);
+  const totalRow = await env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM posts WHERE status = 'published'`,
+  ).first<{ n: number }>();
+  const { results } = await env.DB.prepare(
+    `SELECT * FROM posts WHERE status = 'published'
+      ORDER BY COALESCE(published_at, created_at) DESC LIMIT ? OFFSET ?`,
+  )
+    .bind(size, offset)
+    .all<PostRow>();
+  const total = Number(totalRow?.n || 0);
+
+  return html(
+    listPage(settings, url, {
+      title: '全部文章',
+      kicker: '归档 / 文章',
+      description: `共 ${total} 篇，按发布时间倒序排列。`,
+      posts: results || [],
+      page,
+      totalPages: Math.max(1, Math.ceil(total / size)),
+      base: '/posts',
+      empty: '还没有已发布的文章。',
+      active: '/posts',
+    }),
+  );
 });
 
 router.get('/post/:slug', async (ctx) => {
