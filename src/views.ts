@@ -20,6 +20,7 @@ export const DEFAULT_SETTINGS: Record<string, string> = {
   media_storage: 'r2',
   tg_bot_token: '',
   tg_chat_id: '',
+  installed_at: '',
 };
 
 export type Settings = Record<string, string>;
@@ -28,7 +29,53 @@ export async function loadSettings(env: Env): Promise<Settings> {
   const { results } = await env.DB.prepare('SELECT key, value FROM settings').all<{ key: string; value: string }>();
   const out: Settings = { ...DEFAULT_SETTINGS };
   for (const row of results || []) out[row.key] = row.value;
+
+  /* 安装时间：首次读取时用最早的数据行回填，之后固定不再变化 */
+  if (!out.installed_at) {
+    const row = await env.DB.prepare(
+      `SELECT MIN(t) AS t FROM (
+         SELECT MIN(created_at) AS t FROM users
+         UNION ALL SELECT MIN(created_at) AS t FROM posts
+       )`,
+    ).first<{ t: string | null }>();
+    const since = (row?.t || '').trim() || new Date().toISOString().slice(0, 10);
+    out.installed_at = since;
+    await env.DB.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)')
+      .bind('installed_at', since)
+      .run();
+  }
   return out;
+}
+
+/** 把安装时间格式化成「X 天 Y 小时」这类运行时长 */
+function uptimeSpan(mins: number): string {
+  const d = Math.floor(mins / 1440);
+  const h = Math.floor((mins % 1440) / 60);
+  const m = mins % 60;
+  if (d > 0) return `${d} 天${h > 0 ? ` ${h} 小时` : ''}`;
+  if (h > 0) return `${h} 小时${m > 0 ? ` ${m} 分钟` : ''}`;
+  return `${m} 分钟`;
+}
+
+function uptimeStart(since: string): number {
+  const iso = since.includes('T') ? since : since.replace(' ', 'T') + (since.length <= 10 ? 'T00:00:00Z' : 'Z');
+  return Date.parse(iso);
+}
+
+export function formatUptime(since: string): string {
+  const start = uptimeStart(since);
+  if (!Number.isFinite(start)) return '';
+  return uptimeSpan(Math.max(0, Math.floor((Date.now() - start) / 60000)));
+}
+
+/** 页脚用的运行时长片段，前面带分隔符 */
+function uptimeText(settings: Settings): string {
+  const since = settings.installed_at;
+  if (!since) return '';
+  const start = uptimeStart(since);
+  if (!Number.isFinite(start)) return '';
+  const mins = Math.max(0, Math.floor((Date.now() - start) / 60000));
+  return ` · <span class="uptime" data-since="${start}" title="安装于 ${esc(since)}">已运行 ${uptimeSpan(mins)}</span>`;
 }
 
 export function originOf(settings: Settings, url: URL): string {
@@ -104,7 +151,7 @@ ${canonical ? `<meta property="og:url" content="${esc(canonical)}">` : ''}
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="alternate" type="application/rss+xml" title="${esc(siteTitle)}" href="/rss.xml">
-<link rel="stylesheet" href="/assets/site.css?v=16">
+<link rel="stylesheet" href="/assets/site.css?v=17">
 <script src="/theme.js?v=2"></script>
 ${opts.head || ''}
 </head>
@@ -127,7 +174,7 @@ ${opts.hideChrome ? '' : `<header class="site-head">
 ${content}
 ${opts.hideChrome ? '' : `<footer class="site-foot">
   <div class="wrap foot-inner">
-    <p>© ${new Date().getFullYear()} ${esc(settings.author_name || siteTitle)} · ${esc(settings.footer_note)}</p>
+    <p>© ${new Date().getFullYear()} ${esc(settings.author_name || siteTitle)} · ${esc(settings.footer_note)}${uptimeText(settings)}</p>
     <div class="foot-links">
       <a href="/rss.xml">RSS</a>
       <a href="/sitemap.xml">SITEMAP</a>
@@ -135,7 +182,7 @@ ${opts.hideChrome ? '' : `<footer class="site-foot">
     </div>
   </div>
 </footer>`}
-<script src="/site.js?v=1" defer></script>
+<script src="/site.js?v=2" defer></script>
 </body>
 </html>`;
 }
