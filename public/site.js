@@ -12,13 +12,26 @@
     return s + ' 秒';
   }
 
+  function fmtEn(sec) {
+    var d = Math.floor(sec / 86400);
+    var h = Math.floor((sec % 86400) / 3600);
+    var m = Math.floor((sec % 3600) / 60);
+    var s = sec % 60;
+    var ss = (s < 10 ? '0' : '') + s;
+    if (d > 0) return d + 'd ' + h + 'h ' + m + 'm ' + ss + 's';
+    if (h > 0) return h + 'h ' + m + 'm ' + ss + 's';
+    if (m > 0) return m + 'm ' + ss + 's';
+    return s + 's';
+  }
+
   function tickUptime() {
     var nodes = document.querySelectorAll('.uptime[data-since]');
     for (var i = 0; i < nodes.length; i++) {
       var el = nodes[i];
       var since = Number(el.dataset.since);
       if (!isFinite(since)) continue;
-      el.textContent = (el.dataset.prefix || '') + fmt(Math.max(0, Math.floor((Date.now() - since) / 1000)));
+      var sec = Math.max(0, Math.floor((Date.now() - since) / 1000));
+      el.textContent = el.dataset.lang === 'en' ? fmtEn(sec) : (el.dataset.prefix || '') + fmt(sec);
     }
   }
 

@@ -59,6 +59,19 @@ function uptimeSpan(sec: number): string {
   return `${s} 秒`;
 }
 
+/** 终端卡用的英文短写法：5h 20m 23s */
+function uptimeSpanEn(sec: number): string {
+  const d = Math.floor(sec / 86400);
+  const h = Math.floor((sec % 86400) / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  const ss = String(s).padStart(2, '0');
+  if (d > 0) return `${d}d ${h}h ${m}m ${ss}s`;
+  if (h > 0) return `${h}h ${m}m ${ss}s`;
+  if (m > 0) return `${m}m ${ss}s`;
+  return `${s}s`;
+}
+
 function uptimeStart(since: string): number {
   const iso = since.includes('T') ? since : since.replace(' ', 'T') + (since.length <= 10 ? 'T00:00:00Z' : 'Z');
   return Date.parse(iso);
@@ -199,7 +212,7 @@ ${opts.hideChrome ? '' : `<footer class="site-foot">
     </div>
   </div>
 </footer>`}
-<script src="/site.js?v=4" defer></script>
+<script src="/site.js?v=5" defer></script>
 </body>
 </html>`;
 }
@@ -256,7 +269,7 @@ export function homePage(settings: Settings, url: URL, data: HomeData): string {
   const storageLabel = `d1 + r2${settings.media_storage === 'telegram' ? ' + tg' : ''}`;
   const upStart = settings.installed_at ? uptimeStart(settings.installed_at) : NaN;
   const upLine = Number.isFinite(upStart)
-    ? `<div class="term-line"><s>uptime</s><span class="val uptime" data-since="${upStart}">${uptimeSpan(Math.max(0, Math.floor((Date.now() - upStart) / 1000)))}</span></div>`
+    ? `<div class="term-line"><s>uptime</s><span class="val uptime" data-since="${upStart}" data-lang="en">${uptimeSpanEn(Math.max(0, Math.floor((Date.now() - upStart) / 1000)))}</span></div>`
     : '';
 
   const featuredHtml = featured
