@@ -504,9 +504,8 @@ export function settingsPage(
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
           ${f('social_github', 'GitHub', { ph: 'xinya585 或 https://github.com/xinya585' })}
-          ${f('social_x', 'X', { ph: '@handle 或 https://x.com/handle' })}
           ${f('social_telegram', 'Telegram', { ph: '@handle 或 https://t.me/handle' })}
-          ${f('social_email', '邮箱', { ph: 'name@example.com' })}
+          <div style="grid-column:1/-1">${f('social_email', '邮箱', { ph: 'name@example.com' })}</div>
         </div>
       </section>
 
