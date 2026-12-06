@@ -41,7 +41,7 @@ function shell(
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#04060c">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/site.css?v=17">
+<link rel="stylesheet" href="/assets/site.css?v=18">
 <script src="/theme.js?v=2"></script>
 ${head}
 </head>
@@ -122,7 +122,7 @@ export function loginPage(settings: Settings, opts: { csrf: string; error?: stri
 <title>${opts.needsSetup ? '初始化' : '登录'} · ${esc(settings.site_title)}</title>
 <meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#04060c">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/assets/site.css?v=17">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/assets/site.css?v=18">
 <script src="/theme.js?v=2"></script>
 </head><body>${body}</body></html>`;
 }

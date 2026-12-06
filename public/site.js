@@ -13,11 +13,13 @@
   }
 
   function tickUptime() {
-    var el = document.querySelector('.uptime[data-since]');
-    if (!el) return;
-    var since = Number(el.dataset.since);
-    if (!isFinite(since)) return;
-    el.textContent = '已运行 ' + fmt(Math.max(0, Math.floor((Date.now() - since) / 1000)));
+    var nodes = document.querySelectorAll('.uptime[data-since]');
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      var since = Number(el.dataset.since);
+      if (!isFinite(since)) continue;
+      el.textContent = (el.dataset.prefix || '') + fmt(Math.max(0, Math.floor((Date.now() - since) / 1000)));
+    }
   }
 
   function bindCopy() {

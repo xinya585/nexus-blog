@@ -18,6 +18,9 @@
   --violet: #8b5cf6;
   --teal: #5eead4;
   --ok: #34d399;
+  --dot-on: #34d399;
+  --dot-glow: rgba(52, 211, 153, .85);
+  --dot-off: rgba(255, 255, 255, .14);
   --warn: #fbbf24;
   --bad: #fb7185;
   --r: 14px;
@@ -163,8 +166,17 @@ svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-widt
 .terminal::before { top: -1px; left: -1px; border-top: 1px solid; border-left: 1px solid; border-radius: 8px 0 0 0; }
 .terminal::after { bottom: -1px; right: -1px; border-bottom: 1px solid; border-right: 1px solid; border-radius: 0 0 8px 0; }
 .term-bar { display: flex; align-items: center; gap: 7px; padding: 11px 14px; border-bottom: 1px solid rgba(255, 255, 255, .06); }
-.term-bar i { width: 8px; height: 8px; border-radius: 50%; background: rgba(255, 255, 255, .14); }
-.term-bar i:first-child { background: rgba(34, 211, 238, .75); box-shadow: 0 0 8px rgba(34, 211, 238, .8); }
+.term-bar i { width: 8px; height: 8px; border-radius: 50%; background: var(--dot-off); animation: dot-cycle 3s linear infinite; }
+.term-bar i:nth-child(2) { animation-delay: 1s; }
+.term-bar i:nth-child(3) { animation-delay: 2s; }
+@keyframes dot-cycle {
+  0%, 33.2% { background: var(--dot-on); box-shadow: 0 0 9px var(--dot-glow); }
+  33.3%, 100% { background: var(--dot-off); box-shadow: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .term-bar i { animation: none; }
+  .term-bar i:first-child { background: var(--dot-on); box-shadow: 0 0 9px var(--dot-glow); }
+}
 .term-bar span { margin-left: auto; font-size: 13px; letter-spacing: 1px; color: var(--dim-2); }
 .term-body { padding: 16px 16px 18px; position: relative; }
 .term-body::after {
@@ -770,7 +782,8 @@ svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-widt
   .nav-search input { width: 64px; }
   .theme-switch button { padding: 3px 4px; font-size: 11.5px; }
 }:root[data-theme="light"] .term-bar i { background: rgba(15, 23, 42, .16); }
-:root[data-theme="light"] .term-bar i:first-child { background: #0891b2; box-shadow: 0 0 8px rgba(8, 145, 178, .5); }
+:root[data-theme="light"] .term-bar i:first-child { background: var(--dot-on); box-shadow: 0 0 8px var(--dot-glow); }
+:root[data-theme="light"] { --dot-on: #10b981; --dot-glow: rgba(16, 185, 129, .55); --dot-off: rgba(15, 23, 42, .18); }
 :root[data-theme="light"] .brand em { color: #8fa0b8; }
 
 /* ---------- 作者头像 ---------- */

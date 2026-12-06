@@ -77,7 +77,7 @@ function uptimeText(settings: Settings): string {
   const start = uptimeStart(since);
   if (!Number.isFinite(start)) return '';
   const sec = Math.max(0, Math.floor((Date.now() - start) / 1000));
-  return ` · <span class="uptime" data-since="${start}" title="安装于 ${esc(since)}">已运行 ${uptimeSpan(sec)}</span>`;
+  return ` · <span class="uptime" data-since="${start}" data-prefix="已运行 " title="安装于 ${esc(since)}">已运行 ${uptimeSpan(sec)}</span>`;
 }
 
 export function originOf(settings: Settings, url: URL): string {
@@ -168,7 +168,7 @@ ${canonical ? `<meta property="og:url" content="${esc(canonical)}">` : ''}
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="alternate" type="application/rss+xml" title="${esc(siteTitle)}" href="/rss.xml">
-<link rel="stylesheet" href="/assets/site.css?v=17">
+<link rel="stylesheet" href="/assets/site.css?v=18">
 <script src="/theme.js?v=2"></script>
 ${opts.head || ''}
 </head>
@@ -199,7 +199,7 @@ ${opts.hideChrome ? '' : `<footer class="site-foot">
     </div>
   </div>
 </footer>`}
-<script src="/site.js?v=3" defer></script>
+<script src="/site.js?v=4" defer></script>
 </body>
 </html>`;
 }
@@ -253,6 +253,11 @@ export function homePage(settings: Settings, url: URL, data: HomeData): string {
   const siteTitle = settings.site_title || 'NEXUS';
   const featured = data.latest;
   const rest = (featured ? data.posts.filter((p) => p.id !== featured.id) : data.posts).slice(0, HOME_CARDS);
+  const storageLabel = `d1 + r2${settings.media_storage === 'telegram' ? ' + tg' : ''}`;
+  const upStart = settings.installed_at ? uptimeStart(settings.installed_at) : NaN;
+  const upLine = Number.isFinite(upStart)
+    ? `<div class="term-line"><s>uptime</s><span class="val uptime" data-since="${upStart}">${uptimeSpan(Math.max(0, Math.floor((Date.now() - upStart) / 1000)))}</span></div>`
+    : '';
 
   const featuredHtml = featured
     ? `<div class="featured">
@@ -288,10 +293,11 @@ export function homePage(settings: Settings, url: URL, data: HomeData): string {
       <div class="term-body">
         <div class="term-line"><b>$</b><span>nexus --status</span></div>
         <div class="term-line"><s>runtime</s><span class="val">workerd</span></div>
-        <div class="term-line"><s>storage</s><span class="val">d1 + r2</span></div>
+        <div class="term-line"><s>storage</s><span class="val">${storageLabel}</span></div>
         <div class="term-line"><s>posts</s><span class="val">${data.totalPosts}</span></div>
         <div class="term-line"><s>views</s><span class="val">${data.totalViews}</span></div>
         <div class="term-line"><s>updated</s><span class="val">${data.lastUpdated ? formatDate(data.lastUpdated) : '—'}</span></div>
+        ${upLine}
         <div class="term-prompt">ready<span class="mono">_</span></div>
       </div>
     </div>
