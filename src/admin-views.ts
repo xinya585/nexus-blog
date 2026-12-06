@@ -189,15 +189,38 @@ export function dashboardPage(
 export function postsPage(
   settings: Settings,
   user: { name: string; email: string },
-  posts: PostRow[],
-  opts: { q: string; status: string; page: number; totalPages: number },
+  posts: (PostRow & { category_name?: string | null })[],
+  opts: {
+    q: string;
+    status: string;
+    sort: string;
+    cat: string;
+    categories: { id: number; name: string; count: number; sort: number }[];
+    page: number;
+    totalPages: number;
+  },
 ): string {
-  const qs = (p: number) =>
-    `/admin/posts?page=${p}${opts.q ? `&q=${encodeURIComponent(opts.q)}` : ''}${opts.status ? `&status=${opts.status}` : ''}`;
+  const extra = (o: { status?: string; sort?: string; cat?: string; q?: string }) => {
+    const params: string[] = [];
+    const status = o.status ?? opts.status;
+    const sort = o.sort ?? opts.sort;
+    const cat = o.cat ?? opts.cat;
+    const q = o.q ?? opts.q;
+    if (status) params.push(`status=${encodeURIComponent(status)}`);
+    if (sort && sort !== 'updated') params.push(`sort=${encodeURIComponent(sort)}`);
+    if (cat) params.push(`cat=${encodeURIComponent(cat)}`);
+    if (q) params.push(`q=${encodeURIComponent(q)}`);
+    return params.join('&');
+  };
+  const qs = (p: number) => {
+    const qsStr = extra({});
+    return `/admin/posts?page=${p}${qsStr ? `&${qsStr}` : ''}`;
+  };
   const rows = posts
     .map(
       (p) => `<tr>
       <td><a class="t-title" href="/admin/posts/${p.id}">${esc(p.title)}</a><div class="mono" style="font-size:10.5px;margin-top:2px">/${esc(p.slug)}</div></td>
+      <td>${p.category_name ? `<span class="pill" style="text-transform:none;letter-spacing:0">${esc(p.category_name)}</span>` : '<span class="mono" style="font-size:11px;color:var(--dim-2)">未分类</span>'}</td>
       <td>${p.status === 'published' ? '<span class="pill live dot">已发布</span>' : '<span class="pill draft dot">草稿</span>'}</td>
       <td class="mono">${p.views}</td>
       <td class="mono">${formatDate(p.updated_at, true)}</td>
@@ -220,18 +243,35 @@ export function postsPage(
         ]
           .map(
             ([v, label]) =>
-              `<a class="btn ${opts.status === v ? 'primary' : 'ghost'} sm" href="/admin/posts${v ? `?status=${v}` : ''}">${label}</a>`,
+              `<a class="btn ${opts.status === v ? 'primary' : 'ghost'} sm" href="/admin/posts${extra({ status: v, q: '' }) ? `?${extra({ status: v, q: '' })}` : ''}">${label}</a>`,
           )
           .join('')}
       </div>
-      <form method="get" action="/admin/posts" style="display:flex;gap:8px">
+      <form method="get" action="/admin/posts" style="display:flex;gap:8px;flex-wrap:wrap">
         ${opts.status ? `<input type="hidden" name="status" value="${esc(opts.status)}">` : ''}
-        <input class="input" name="q" value="${esc(opts.q)}" placeholder="搜索标题 / 内容" style="width:220px;padding:7px 11px">
+        <input class="input" name="q" value="${esc(opts.q)}" placeholder="搜索标题 / 内容" style="width:190px;padding:7px 11px">
+        <select class="select" name="cat" style="width:150px;padding:7px 11px" onchange="this.form.submit()">
+          <option value="">全部分类</option>
+          ${opts.categories
+            .map((c) => `<option value="${c.id}"${String(c.id) === opts.cat ? ' selected' : ''}>${esc(c.name)}（${c.count}）</option>`)
+            .join('')}
+          <option value="none"${opts.cat === 'none' ? ' selected' : ''}>未分类</option>
+        </select>
+        <select class="select" name="sort" style="width:150px;padding:7px 11px" onchange="this.form.submit()">
+          ${[
+            ['updated', '按更新时间'],
+            ['published', '按发布时间'],
+            ['views', '按浏览量'],
+            ['title', '按标题'],
+          ]
+            .map(([v, label]) => `<option value="${v}"${opts.sort === v ? ' selected' : ''}>${label}</option>`)
+            .join('')}
+        </select>
         <button class="btn ghost sm" type="submit">搜索</button>
       </form>
     </div>
     ${posts.length
-      ? `<table class="table"><thead><tr><th>标题</th><th>状态</th><th>浏览</th><th>更新</th><th></th></tr></thead><tbody>${rows}</tbody></table>`
+      ? `<table class="table"><thead><tr><th>标题</th><th>分类</th><th>状态</th><th>浏览</th><th>更新</th><th></th></tr></thead><tbody>${rows}</tbody></table>`
       : `<div class="empty"><div class="big">暂无结果</div><p>没有符合条件的文章。</p></div>`}
   </section>
   ${opts.totalPages > 1
@@ -245,11 +285,18 @@ export function postsPage(
 export function categoriesPage(
   settings: Settings,
   user: { name: string; email: string },
-  categories: { id: number; name: string; count: number }[],
+  categories: { id: number; name: string; count: number; sort: number }[],
 ): string {
   const rows = categories
     .map(
-      (c) => `<tr data-row="${c.id}">
+      (c, i) => `<tr data-row="${c.id}">
+      <td class="mono" style="width:88px">
+        <div style="display:flex;align-items:center;gap:4px">
+          <span style="color:var(--dim-2)">${String(i + 1).padStart(2, '0')}</span>
+          <button class="btn ghost sm" style="width:30px;padding:0;justify-content:center" type="button" data-cat-up="${c.id}"${i === 0 ? ' disabled' : ''} title="上移">↑</button>
+          <button class="btn ghost sm" style="width:30px;padding:0;justify-content:center" type="button" data-cat-down="${c.id}"${i === categories.length - 1 ? ' disabled' : ''} title="下移">↓</button>
+        </div>
+      </td>
       <td><input class="input cat-name" data-id="${c.id}" value="${esc(c.name)}" style="max-width:280px"></td>
       <td class="mono">${c.count} 篇</td>
       <td><div class="t-actions">
@@ -268,11 +315,11 @@ export function categoriesPage(
       <input class="input" id="cat-new" placeholder="分类名称，例如：教程 / 随笔 / 折腾" style="max-width:320px">
       <button class="btn primary sm" type="button" id="cat-add">添加分类</button>
     </div>
-    <p class="hint" style="margin:10px 0 0">分类用于把文章分组，一篇文章归属一个分类；在文章编辑器里可以选择。</p>
+    <p class="hint" style="margin:10px 0 0">分类用于把文章分组，一篇文章归属一个分类；<b>↑ ↓ 调整顺序</b>，顺序会同步到文章页顶部的分类按钮。</p>
   </section>
   <section class="panel panel-pad">
     ${categories.length
-      ? `<table class="table"><thead><tr><th>名称</th><th>文章数</th><th style="width:260px"></th></tr></thead><tbody>${rows}</tbody></table>`
+      ? `<table class="table"><thead><tr><th>顺序</th><th>名称</th><th>文章数</th><th style="width:260px"></th></tr></thead><tbody>${rows}</tbody></table>`
       : `<div class="empty"><div class="big">还没有分类</div><p>先在上方创建一个，然后在文章里选择它。</p></div>`}
   </section>`;
   return shell(settings, user, '/admin/categories', '分类', '工作台 / <b>分类</b>', content);

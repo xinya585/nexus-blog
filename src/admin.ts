@@ -87,13 +87,18 @@ async function getPost(env: Env, id: number): Promise<PostRow | null> {
   return env.DB.prepare('SELECT * FROM posts WHERE id = ?').bind(id).first<PostRow>();
 }
 
-async function listCategories(env: Env): Promise<{ id: number; name: string; count: number }[]> {
+async function listCategories(env: Env): Promise<{ id: number; name: string; count: number; sort: number }[]> {
   const { results } = await env.DB.prepare(
-    `SELECT c.id, c.name, COUNT(p.id) AS n FROM categories c
+    `SELECT c.id, c.name, c.sort, COUNT(p.id) AS n FROM categories c
        LEFT JOIN posts p ON p.category_id = c.id
-      GROUP BY c.id ORDER BY c.id ASC`,
-  ).all<{ id: number; name: string; n: number }>();
-  return (results || []).map((r) => ({ id: Number(r.id), name: r.name, count: Number(r.n) || 0 }));
+      GROUP BY c.id ORDER BY c.sort ASC, c.id ASC`,
+  ).all<{ id: number; name: string; sort: number; n: number }>();
+  return (results || []).map((r) => ({
+    id: Number(r.id),
+    name: r.name,
+    sort: Number(r.sort) || 0,
+    count: Number(r.n) || 0,
+  }));
 }
 
 function cleanCategoryName(input: unknown): string | null {
@@ -245,30 +250,53 @@ export function registerAdmin(r: Router): void {
     const settings = await loadSettings(env);
     const q = (ctx.url.searchParams.get('q') || '').trim();
     const status = ctx.url.searchParams.get('status') || '';
+    const sortKey = ctx.url.searchParams.get('sort') || 'updated';
+    const catParam = ctx.url.searchParams.get('cat') || '';
     const { page, size, offset } = parsePagination(ctx.url, 20, 50);
 
     const where: string[] = [];
     const binds: unknown[] = [];
     if (q) {
-      where.push('(title LIKE ? OR content LIKE ?)');
+      where.push('(p.title LIKE ? OR p.content LIKE ?)');
       binds.push(`%${q}%`, `%${q}%`);
     }
     if (status === 'published' || status === 'draft') {
-      where.push('status = ?');
+      where.push('p.status = ?');
       binds.push(status);
     }
+    if (catParam === 'none') {
+      where.push('p.category_id IS NULL');
+    } else if (Number(catParam) > 0) {
+      where.push('p.category_id = ?');
+      binds.push(Number(catParam));
+    }
     const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-    const totalRow = await env.DB.prepare(`SELECT COUNT(*) AS n FROM posts ${whereSql}`)
+    const orderSql = {
+      updated: 'p.updated_at DESC',
+      published: 'p.published_at DESC, p.created_at DESC',
+      views: 'p.views DESC, p.updated_at DESC',
+      title: 'p.title ASC',
+    }[sortKey] || 'p.updated_at DESC';
+
+    const totalRow = await env.DB.prepare(`SELECT COUNT(*) AS n FROM posts p ${whereSql}`)
       .bind(...binds)
       .first<{ n: number }>();
     const total = Number(totalRow?.n || 0);
-    const rows = await env.DB.prepare(`SELECT * FROM posts ${whereSql} ORDER BY updated_at DESC LIMIT ? OFFSET ?`)
+    const rows = await env.DB.prepare(
+      `SELECT p.*, c.name AS category_name FROM posts p
+         LEFT JOIN categories c ON c.id = p.category_id
+         ${whereSql} ORDER BY ${orderSql} LIMIT ? OFFSET ?`,
+    )
       .bind(...binds, size, offset)
-      .all<PostRow>();
+      .all<PostRow & { category_name: string | null }>();
 
+    const categories = await listCategories(env);
     const pageHtml = V.postsPage(settings, ctx.user, rows.results || [], {
       q,
       status,
+      sort: sortKey,
+      cat: catParam,
+      categories,
       page,
       totalPages: Math.max(1, Math.ceil(total / size)),
     });
@@ -448,6 +476,17 @@ export function registerAdmin(r: Router): void {
     } catch {
       return bad('这个分类已经存在');
     }
+  });
+
+  r.post('/api/admin/categories/order', async (ctx) => {
+    const blocked = await apiGuard(ctx);
+    if (blocked) return blocked;
+    const body = await readJson<{ ids?: unknown[] }>(ctx.req);
+    const ids = (body?.ids || []).map((v) => Number(v)).filter((v) => Number.isFinite(v) && v > 0);
+    if (!ids.length) return bad('缺少分类顺序');
+    const stmt = ctx.env.DB.prepare('UPDATE categories SET sort = ? WHERE id = ?');
+    await ctx.env.DB.batch(ids.map((id, i) => stmt.bind(i + 1, id)));
+    return json({ ok: true, ids });
   });
 
   r.delete('/api/admin/categories/:id', async (ctx) => {

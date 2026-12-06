@@ -609,6 +609,42 @@ function mountCategories(): void {
     });
   });
 
+  const currentOrder = (): number[] =>
+    Array.from(document.querySelectorAll<HTMLButtonElement>('[data-cat-up]')).map((b) => Number(b.dataset.catUp));
+
+  const saveOrder = async (ids: number[]): Promise<void> => {
+    try {
+      await api('/api/admin/categories/order', { method: 'POST', body: JSON.stringify({ ids }) });
+      toast('排序已保存');
+      window.location.reload();
+    } catch (err) {
+      toast((err as Error).message, 'err');
+    }
+  };
+
+  const move = (id: number, dir: -1 | 1): void => {
+    const ids = currentOrder();
+    const i = ids.indexOf(id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= ids.length) return;
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    void saveOrder(ids);
+  };
+
+  document.querySelectorAll<HTMLButtonElement>('[data-cat-up]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = Number(btn.dataset.catUp);
+      if (id) move(id, -1);
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-cat-down]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = Number(btn.dataset.catDown);
+      if (id) move(id, 1);
+    });
+  });
+
   document.querySelectorAll<HTMLButtonElement>('[data-cat-del]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const id = btn.dataset.catDel;

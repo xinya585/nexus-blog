@@ -64,7 +64,7 @@ router.get('/posts', async (ctx) => {
   const { results: catRows } = await env.DB.prepare(
     `SELECT c.id, c.name, COUNT(p.id) AS n FROM categories c
        LEFT JOIN posts p ON p.category_id = c.id AND p.status = 'published'
-      GROUP BY c.id ORDER BY c.id ASC`,
+      GROUP BY c.id ORDER BY c.sort ASC, c.id ASC`,
   ).all<{ id: number; name: string; n: number }>();
   const categories = (catRows || []).map((c) => ({ id: Number(c.id), name: c.name, count: Number(c.n) || 0 }));
 
