@@ -36,10 +36,11 @@ function shell(
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)} · ${esc(settings.site_title)} Admin</title>
 <meta name="robots" content="noindex,nofollow">
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#04060c">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/site.css?v=1">
+<link rel="stylesheet" href="/assets/site.css?v=8">
+<script src="/theme.js?v=2"></script>
 ${head}
 </head>
 <body>
@@ -54,6 +55,11 @@ ${head}
       )
       .join('')}
     <div class="side-bottom">
+      <div class="theme-switch" role="group" aria-label="主题模式">
+        <button type="button" data-theme-set="dark" aria-pressed="false" title="深色">黑</button>
+        <button type="button" data-theme-set="light" aria-pressed="false" title="浅色">白</button>
+        <button type="button" data-theme-set="auto" aria-pressed="false" title="跟随系统">自动</button>
+      </div>
       <a class="side-link" href="/" target="_blank" rel="noopener">${ICON.out}<span>查看站点</span></a>
       <div class="side-user"><span class="avatar">${esc((user.name || 'A').slice(0, 1).toUpperCase())}</span><span>${esc(user.email)}</span></div>
       <form method="post" action="/admin/logout" style="margin:0">
@@ -101,14 +107,21 @@ export function loginPage(settings: Settings, opts: { csrf: string; error?: stri
       </div>
       <button class="btn primary block" type="submit">${opts.needsSetup ? '创建并进入' : '进入控制台'}</button>
     </form>
+    <div class="theme-switch" role="group" aria-label="主题模式" style="margin:18px auto 0;display:flex;width:max-content">
+      <button type="button" data-theme-set="dark" aria-pressed="false" title="深色">黑</button>
+      <button type="button" data-theme-set="light" aria-pressed="false" title="浅色">白</button>
+      <button type="button" data-theme-set="auto" aria-pressed="false" title="跟随系统">自动</button>
+    </div>
     <div class="auth-foot">NEXUS · 边缘原生博客引擎</div>
   </div>
 </div>`;
   return `<!DOCTYPE html><html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${opts.needsSetup ? '初始化' : '登录'} · ${esc(settings.site_title)}</title>
-<meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/assets/site.css?v=1">
+<meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#04060c">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/assets/site.css?v=8">
+<script src="/theme.js?v=2"></script>
 </head><body>${body}</body></html>`;
 }
 

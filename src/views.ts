@@ -94,7 +94,7 @@ export function layout(opts: LayoutOptions): string {
 <title>${esc(fullTitle)}</title>
 <meta name="description" content="${esc(truncate(description, 160))}">
 ${canonical ? `<link rel="canonical" href="${esc(canonical)}">` : ''}
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#04060c">
 <meta property="og:type" content="website">
 <meta property="og:title" content="${esc(fullTitle)}">
@@ -103,7 +103,8 @@ ${canonical ? `<meta property="og:url" content="${esc(canonical)}">` : ''}
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="alternate" type="application/rss+xml" title="${esc(siteTitle)}" href="/rss.xml">
-<link rel="stylesheet" href="/assets/site.css?v=5">
+<link rel="stylesheet" href="/assets/site.css?v=8">
+<script src="/theme.js?v=2"></script>
 ${opts.head || ''}
 </head>
 <body class="${esc(opts.bodyClass || '')}">
@@ -115,6 +116,11 @@ ${opts.hideChrome ? '' : `<header class="site-head">
       <input type="search" name="q" placeholder="搜索…" aria-label="搜索文章" autocomplete="off">
       <button type="submit" aria-label="搜索">${ICON.search}</button>
     </form>
+    <div class="theme-switch" role="group" aria-label="主题模式">
+      <button type="button" data-theme-set="dark" aria-pressed="false" title="深色">黑</button>
+      <button type="button" data-theme-set="light" aria-pressed="false" title="浅色">白</button>
+      <button type="button" data-theme-set="auto" aria-pressed="false" title="跟随系统">自动</button>
+    </div>
   </div>
 </header>`}
 ${content}
