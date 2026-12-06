@@ -411,10 +411,11 @@ function mountMedia(): void {
 
     const copyBtn = target.closest('[data-copy]');
     if (copyBtn) {
-      const url = (copyBtn as HTMLElement).dataset.copy as string;
+      const raw = (copyBtn as HTMLElement).dataset.copy as string;
+      const url = /^https?:\/\//i.test(raw) ? raw : location.origin + (raw.startsWith('/') ? raw : '/' + raw);
       try {
         await navigator.clipboard.writeText(url);
-        toast('链接已复制');
+        toast('完整链接已复制');
       } catch {
         prompt('复制这个链接：', url);
       }

@@ -409,7 +409,7 @@ export function mediaPage(
   </section>
 
   <section class="panel panel-pad" style="margin-top:16px">
-    <div class="panel-head"><h2>媒体库</h2><span class="note">点击 ⧉ 复制直链</span></div>
+    <div class="panel-head"><h2>媒体库</h2><span class="note">点击 ⧉ 复制完整链接</span></div>
     ${media.length
       ? `<div class="media-grid">${media
           .map(
