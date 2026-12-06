@@ -41,7 +41,7 @@ function shell(
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#04060c">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/site.css?v=10">
+<link rel="stylesheet" href="/assets/site.css?v=11">
 <script src="/theme.js?v=2"></script>
 ${head}
 </head>
@@ -122,7 +122,7 @@ export function loginPage(settings: Settings, opts: { csrf: string; error?: stri
 <title>${opts.needsSetup ? '初始化' : '登录'} · ${esc(settings.site_title)}</title>
 <meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#04060c">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/assets/site.css?v=10">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/assets/site.css?v=11">
 <script src="/theme.js?v=2"></script>
 </head><body>${body}</body></html>`;
 }
@@ -458,9 +458,22 @@ export function settingsPage(
 
       <section class="panel panel-pad" style="margin-bottom:16px">
         <div class="panel-head"><h2>作者</h2></div>
-        ${f('author_name', '显示名称')}
+        ${f('author_name', '显示名称', { ph: 'admin', hint: '文章页展示的作者名；默认为登录账号 admin。' })}
         ${f('author_bio', '一句话简介')}
-        ${f('avatar_url', '头像地址', { mono: true })}
+        <div class="field">
+          <label for="s-avatar_url">头像</label>
+          <div class="avatar-field">
+            <img class="avatar-preview" id="avatar-preview" src="${esc(settings.avatar_url || '/avatar.svg')}" alt="">
+            <div class="avatar-ops">
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button class="btn ghost sm" type="button" id="btn-avatar">上传头像</button>
+                <button class="btn ghost sm" type="button" id="btn-avatar-reset">恢复默认</button>
+              </div>
+              <span class="hint">不设置时使用站点 Logo。建议正方形图片，1 MB 以内。</span>
+            </div>
+          </div>
+          <input type="hidden" id="s-avatar_url" data-key="avatar_url" value="${esc(settings.avatar_url || '')}">
+        </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
           ${f('social_github', 'GitHub')}
           ${f('social_x', 'X')}

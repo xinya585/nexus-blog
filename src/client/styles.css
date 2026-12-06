@@ -321,6 +321,9 @@ svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-widt
 /* ---------- article ---------- */
 .article-head { padding: 52px 0 26px; border-bottom: 1px solid var(--line); position: relative; }
 .article-head .meta-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-family: var(--sans); font-size: 13px; letter-spacing: 0; color: var(--dim-2); }
+.byline { display: flex; align-items: center; gap: 9px; margin-bottom: 14px; }
+.byline-avatar { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; background: var(--panel); border: 1px solid var(--line-2); }
+.byline-name { font-size: 14px; font-weight: 550; color: var(--ink); letter-spacing: .2px; }
 .article-head h1 { margin: 16px 0 14px; font-size: clamp(30px, 4vw, 46px); line-height: 1.16; letter-spacing: -1px; font-weight: 740; text-wrap: balance; }
 .article-summary { color: var(--dim); font-size: 15.5px; max-width: 70ch; margin: 0 0 18px; }
 .article-cover { margin: 30px 0 0; border-radius: var(--r-lg); overflow: hidden; border: 1px solid var(--line); }
@@ -767,3 +770,12 @@ svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-widt
 }:root[data-theme="light"] .term-bar i { background: rgba(15, 23, 42, .16); }
 :root[data-theme="light"] .term-bar i:first-child { background: #0891b2; box-shadow: 0 0 8px rgba(8, 145, 178, .5); }
 :root[data-theme="light"] .brand em { color: #8fa0b8; }
+
+/* ---------- 作者头像 ---------- */
+.avatar-field { display: flex; align-items: center; gap: 14px; }
+.avatar-preview {
+  width: 64px; height: 64px; border-radius: 50%; object-fit: cover; flex: none;
+  background: var(--panel); border: 1px solid var(--line-2);
+}
+.avatar-ops { display: flex; flex-direction: column; gap: 6px; }
+:root[data-theme="light"] .avatar-preview { background: #fff; }

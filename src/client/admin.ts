@@ -454,6 +454,35 @@ function mountSettings(): void {
     }
   });
 
+  /* 头像上传 */
+  const avatarBtn = document.getElementById('btn-avatar') as HTMLButtonElement | null;
+  const avatarInput = document.getElementById('s-avatar_url') as HTMLInputElement | null;
+  const avatarImg = document.getElementById('avatar-preview') as HTMLImageElement | null;
+  if (avatarBtn && avatarInput && avatarImg) {
+    avatarBtn.addEventListener('click', async () => {
+      const file = await chooseFile('image/*');
+      if (!file) return;
+      if (file.size > 1024 * 1024) {
+        toast('头像建议小于 1 MB', 'err');
+        return;
+      }
+      try {
+        toast('上传中…');
+        const res = await uploadFile(file);
+        avatarInput.value = res.url;
+        avatarImg.src = res.url;
+        toast('头像已上传，点「保存设置」生效');
+      } catch (err) {
+        toast((err as Error).message, 'err');
+      }
+    });
+    document.getElementById('btn-avatar-reset')?.addEventListener('click', () => {
+      avatarInput.value = '';
+      avatarImg.src = '/avatar.svg';
+      toast('已恢复默认 Logo，点「保存设置」生效');
+    });
+  }
+
   document.getElementById('btn-change-pw')?.addEventListener('click', async () => {
     const oldEl = document.getElementById('pw-old') as HTMLInputElement;
     const nextEl = document.getElementById('pw-new') as HTMLInputElement;

@@ -101,7 +101,7 @@ ${canonical ? `<meta property="og:url" content="${esc(canonical)}">` : ''}
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="alternate" type="application/rss+xml" title="${esc(siteTitle)}" href="/rss.xml">
-<link rel="stylesheet" href="/assets/site.css?v=10">
+<link rel="stylesheet" href="/assets/site.css?v=11">
 <script src="/theme.js?v=2"></script>
 ${opts.head || ''}
 </head>
@@ -268,6 +268,8 @@ export function postPage(settings: Settings, url: URL, data: ArticleData): strin
   const origin = originOf(settings, url);
   const { post } = data;
   const published = post.published_at || post.created_at;
+  const authorName = settings.author_name || 'admin';
+  const authorAvatar = settings.avatar_url || '/avatar.svg';
   const tocHtml = data.toc.length >= 2
     ? `<aside class="toc"><div class="toc-title">本页目录</div>${data.toc
         .map((t) => `<a class="l${t.level}" href="#${esc(t.id)}">${esc(t.text)}</a>`)
@@ -277,6 +279,10 @@ export function postPage(settings: Settings, url: URL, data: ArticleData): strin
   const content = `<main class="wrap">
   <article>
     <header class="article-head">
+      <div class="byline">
+        <img class="byline-avatar" src="${esc(authorAvatar)}" alt="">
+        <span class="byline-name">${esc(authorName)}</span>
+      </div>
       <div class="meta-row">
         <span>${formatDate(published)}</span><span>·</span>
         <span>${post.reading_time || 1} 分钟阅读</span><span>·</span>
@@ -308,7 +314,11 @@ export function postPage(settings: Settings, url: URL, data: ArticleData): strin
     headline: post.title,
     datePublished: published,
     dateModified: post.updated_at,
-    author: { '@type': 'Person', name: settings.author_name || 'admin' },
+    author: {
+      '@type': 'Person',
+      name: authorName,
+      image: authorAvatar.startsWith('http') ? authorAvatar : `${origin}${authorAvatar}`,
+    },
     image: post.cover ? `${origin}${post.cover}` : undefined,
   }).replace(/</g, '\\u003c')}</script>`;
 
