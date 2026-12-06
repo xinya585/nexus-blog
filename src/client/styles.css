@@ -262,6 +262,29 @@ svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-widt
 .tag:hover { background: rgba(34, 211, 238, .14); border-color: rgba(34, 211, 238, .34); }
 .tag.violet { color: #c4b5fd; background: rgba(139, 92, 246, .09); border-color: rgba(139, 92, 246, .2); }
 
+/* categories */
+.cat-bar { display: flex; flex-wrap: wrap; gap: 10px; margin: -6px 0 28px; }
+.cat-chip {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 8px 16px; border-radius: 999px; text-decoration: none;
+  font-family: var(--sans); font-size: 14px; letter-spacing: 0; color: var(--dim);
+  background: var(--panel); border: 1px solid var(--line);
+  transition: color .16s, border-color .16s, background .16s, transform .16s;
+}
+.cat-chip b {
+  font-family: var(--mono); font-size: 12px; font-weight: 500; color: var(--dim-2); letter-spacing: .3px;
+}
+.cat-chip:hover { color: var(--ink); border-color: rgba(34, 211, 238, .34); background: rgba(34, 211, 238, .06); }
+.cat-chip.on {
+  color: #04121a; border-color: transparent; font-weight: 600;
+  background: linear-gradient(120deg, #22d3ee, #5eead4);
+  box-shadow: 0 8px 22px -12px rgba(34, 211, 238, .9);
+}
+.cat-chip.on b { color: rgba(4, 18, 26, .62); }
+.meta-cat { color: #67e8f9; text-decoration: none; border-bottom: 1px solid rgba(34, 211, 238, .28); }
+.meta-cat:hover { color: #bff3ff; border-bottom-color: rgba(34, 211, 238, .6); }
+:root[data-theme="light"] .meta-cat { color: #0e7490; border-bottom-color: rgba(8, 145, 178, .3); }
+
 /* featured */
 .featured {
   display: grid; grid-template-columns: 1.05fr .95fr; gap: 0; overflow: hidden; margin-bottom: 34px;
@@ -683,6 +706,13 @@ svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-widt
 }
 :root[data-theme="light"] .tag { color: #0e7490; background: rgba(8, 145, 178, .08); border-color: rgba(8, 145, 178, .18); }
 :root[data-theme="light"] .tag.violet { color: #6d28d9; background: rgba(124, 58, 237, .08); border-color: rgba(124, 58, 237, .2); }
+:root[data-theme="light"] .cat-chip { background: #fff; }
+:root[data-theme="light"] .cat-chip:hover { background: rgba(8, 145, 178, .05); border-color: rgba(8, 145, 178, .35); }
+:root[data-theme="light"] .cat-chip.on {
+  color: #fff; background: linear-gradient(120deg, #0891b2, #0d9488);
+  box-shadow: 0 8px 22px -14px rgba(8, 145, 178, .8);
+}
+:root[data-theme="light"] .cat-chip.on b { color: rgba(255, 255, 255, .78); }
 :root[data-theme="light"] .prose { color: #1f2b3d; }
 :root[data-theme="light"] .prose strong { color: #0b1220; }
 :root[data-theme="light"] .prose a { color: #0369a1; border-bottom-color: rgba(3, 105, 161, .3); }

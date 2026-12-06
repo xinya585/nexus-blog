@@ -81,7 +81,6 @@ export function layout(opts: LayoutOptions): string {
     ['/posts', '文章'],
     ['/tags', '标签'],
     ['/about', '关于'],
-    ['/admin', '后台'],
   ]
     .map(([href, label]) => `<a href="${href}"${active === href ? ' aria-current="page"' : ''}>${label}</a>`)
     .join('');
@@ -103,7 +102,7 @@ ${canonical ? `<meta property="og:url" content="${esc(canonical)}">` : ''}
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="alternate" type="application/rss+xml" title="${esc(siteTitle)}" href="/rss.xml">
-<link rel="stylesheet" href="/assets/site.css?v=8">
+<link rel="stylesheet" href="/assets/site.css?v=9">
 <script src="/theme.js?v=2"></script>
 ${opts.head || ''}
 </head>
@@ -279,6 +278,7 @@ export interface ArticleData {
   toc: { id: string; text: string; level: number }[];
   prev: PostRow | null;
   next: PostRow | null;
+  category?: { id: number; name: string } | null;
 }
 
 export function postPage(settings: Settings, url: URL, data: ArticleData): string {
@@ -298,6 +298,7 @@ export function postPage(settings: Settings, url: URL, data: ArticleData): strin
         <span>${formatDate(published)}</span><span>·</span>
         <span>${post.reading_time || 1} 分钟阅读</span><span>·</span>
         <span>${post.views} 次浏览</span>
+        ${data.category ? `<span>·</span><a class="meta-cat" href="/posts?category=${data.category.id}">${esc(data.category.name)}</a>` : ''}
       </div>
       <h1>${esc(post.title)}</h1>
       ${post.summary ? `<p class="article-summary">${esc(post.summary)}</p>` : ''}
@@ -350,6 +351,25 @@ export interface ListData {
   base: string;
   empty?: string;
   active?: string;
+  categories?: CategoryChip[];
+  total?: number;
+  activeCategory?: number | null;
+}
+
+export interface CategoryChip {
+  id: number;
+  name: string;
+  count: number;
+}
+
+function categoryBar(categories: CategoryChip[], total: number, activeId: number | null | undefined): string {
+  if (!categories.length) return '';
+  const chip = (href: string, label: string, count: number, on: boolean) =>
+    `<a class="cat-chip${on ? ' on' : ''}" href="${href}"${on ? ' aria-current="page"' : ''}>${esc(label)}<b>${count}</b></a>`;
+  return `<div class="cat-bar">
+    ${chip('/posts', '全部', total, !activeId)}
+    ${categories.map((c) => chip(`/posts?category=${c.id}`, c.name, c.count, activeId === c.id)).join('')}
+  </div>`;
 }
 
 export function listPage(settings: Settings, url: URL, data: ListData): string {
@@ -360,6 +380,7 @@ export function listPage(settings: Settings, url: URL, data: ListData): string {
     <h1>${esc(data.title)}</h1>
     ${data.description ? `<p>${esc(data.description)}</p>` : ''}
   </div>
+  ${data.categories ? categoryBar(data.categories, data.total ?? 0, data.activeCategory) : ''}
   <section class="section">
     ${data.posts.length
       ? `<div class="post-grid">${data.posts.map(postCard).join('')}</div>`

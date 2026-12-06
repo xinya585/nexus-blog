@@ -115,6 +115,28 @@ async function allTags(env: Env, limit = 100): Promise<{ name: string; count: nu
   return results || [];
 }
 
+async function listCategories(env: Env): Promise<{ id: number; name: string; count: number }[]> {
+  const { results } = await env.DB.prepare(
+    `SELECT c.id, c.name, COUNT(p.id) AS n FROM categories c
+       LEFT JOIN posts p ON p.category_id = c.id
+      GROUP BY c.id ORDER BY c.id ASC`,
+  ).all<{ id: number; name: string; n: number }>();
+  return (results || []).map((r) => ({ id: Number(r.id), name: r.name, count: Number(r.n) || 0 }));
+}
+
+function cleanCategoryName(input: unknown): string | null {
+  const name = String(input ?? '').trim().replace(/\s+/g, ' ');
+  if (!name) return null;
+  return name.slice(0, 24);
+}
+
+async function resolveCategoryId(env: Env, input: unknown): Promise<number | null> {
+  const id = Number(input);
+  if (!Number.isFinite(id) || id <= 0) return null;
+  const row = await env.DB.prepare('SELECT id FROM categories WHERE id = ?').bind(id).first<{ id: number }>();
+  return row ? Number(row.id) : null;
+}
+
 const MIME_EXT: Record<string, string> = {
   'image/jpeg': 'jpg',
   'image/png': 'png',
@@ -286,7 +308,8 @@ export function registerAdmin(r: Router): void {
     if (!ctx.user) return redirect('/admin/login');
     const settings = await loadSettings(ctx.env);
     const tags = await allTags(ctx.env, 40);
-    const page = V.editorPage(settings, ctx.user, null, tags);
+    const categories = await listCategories(ctx.env);
+    const page = V.editorPage(settings, ctx.user, null, tags, categories);
     const csrf = A.issueCsrf(ctx.req);
     return withCookie(html(page), csrf.cookie);
   });
@@ -298,9 +321,18 @@ export function registerAdmin(r: Router): void {
     if (!post) return redirect('/admin/posts');
     const settings = await loadSettings(ctx.env);
     const tags = await allTags(ctx.env, 40);
-    const page = V.editorPage(settings, ctx.user, post, tags);
+    const categories = await listCategories(ctx.env);
+    const page = V.editorPage(settings, ctx.user, post, tags, categories);
     const csrf = A.issueCsrf(ctx.req);
     return withCookie(html(page), csrf.cookie);
+  });
+
+  r.get('/admin/categories', async (ctx) => {
+    if (!ctx.user) return redirect('/admin/login');
+    const settings = await loadSettings(ctx.env);
+    const categories = await listCategories(ctx.env);
+    const csrf = A.issueCsrf(ctx.req);
+    return withCookie(html(V.categoriesPage(settings, ctx.user, categories)), csrf.cookie);
   });
 
   r.get('/admin/media', async (ctx) => {
@@ -345,10 +377,11 @@ export function registerAdmin(r: Router): void {
     const cover = String(body.cover || '').trim() || null;
     const tags = normTags(body.tags);
     const featured = body.featured ? 1 : 0;
+    const categoryId = await resolveCategoryId(ctx.env, body.category_id);
 
     const res = await ctx.env.DB.prepare(
-      `INSERT INTO posts (slug, title, summary, content, cover, status, featured, tags, views, reading_time, published_at, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, datetime('now'), datetime('now'))`,
+      `INSERT INTO posts (slug, title, summary, content, cover, status, featured, tags, views, reading_time, published_at, category_id, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, datetime('now'), datetime('now'))`,
     )
       .bind(
         slug,
@@ -361,6 +394,7 @@ export function registerAdmin(r: Router): void {
         tags.join(','),
         readingTime(content),
         status === 'published' ? new Date().toISOString() : null,
+        categoryId,
       )
       .run();
     const id = Number(res.meta.last_row_id);
@@ -385,10 +419,11 @@ export function registerAdmin(r: Router): void {
     const cover = String(body.cover || '').trim() || null;
     const tags = normTags(body.tags);
     const featured = body.featured ? 1 : 0;
+    const categoryId = await resolveCategoryId(ctx.env, body.category_id);
     const publishedAt = status === 'published' ? existing.published_at || new Date().toISOString() : null;
 
     await ctx.env.DB.prepare(
-      `UPDATE posts SET slug=?, title=?, summary=?, content=?, cover=?, status=?, featured=?, tags=?,
+      `UPDATE posts SET slug=?, title=?, summary=?, content=?, cover=?, status=?, featured=?, tags=?, category_id=?,
          reading_time=?, published_at=?, updated_at=datetime('now') WHERE id=?`,
     )
       .bind(
@@ -400,6 +435,7 @@ export function registerAdmin(r: Router): void {
         status,
         featured,
         tags.join(','),
+        categoryId,
         readingTime(content),
         publishedAt,
         id,
@@ -416,6 +452,48 @@ export function registerAdmin(r: Router): void {
     if (!Number.isFinite(id)) return bad('bad id');
     await ctx.env.DB.prepare('DELETE FROM post_tags WHERE post_id = ?').bind(id).run();
     await ctx.env.DB.prepare('DELETE FROM posts WHERE id = ?').bind(id).run();
+    return json({ ok: true });
+  });
+
+  r.post('/api/admin/categories', async (ctx) => {
+    const blocked = await apiGuard(ctx);
+    if (blocked) return blocked;
+    const body = await readJson<{ name?: string }>(ctx.req);
+    const name = cleanCategoryName(body?.name);
+    if (!name) return bad('分类名称不能为空');
+    try {
+      const res = await ctx.env.DB.prepare('INSERT INTO categories (name) VALUES (?)').bind(name).run();
+      return json({ ok: true, id: Number(res.meta.last_row_id), name });
+    } catch {
+      return bad('这个分类已经存在');
+    }
+  });
+
+  r.put('/api/admin/categories/:id', async (ctx) => {
+    const blocked = await apiGuard(ctx);
+    if (blocked) return blocked;
+    const id = Number(ctx.params.id);
+    if (!Number.isFinite(id)) return bad('bad id');
+    const body = await readJson<{ name?: string }>(ctx.req);
+    const name = cleanCategoryName(body?.name);
+    if (!name) return bad('分类名称不能为空');
+    const exists = await ctx.env.DB.prepare('SELECT id FROM categories WHERE id = ?').bind(id).first<{ id: number }>();
+    if (!exists) return bad('分类不存在', 404);
+    try {
+      await ctx.env.DB.prepare('UPDATE categories SET name = ? WHERE id = ?').bind(name, id).run();
+      return json({ ok: true, id, name });
+    } catch {
+      return bad('这个分类已经存在');
+    }
+  });
+
+  r.delete('/api/admin/categories/:id', async (ctx) => {
+    const blocked = await apiGuard(ctx);
+    if (blocked) return blocked;
+    const id = Number(ctx.params.id);
+    if (!Number.isFinite(id)) return bad('bad id');
+    await ctx.env.DB.prepare('UPDATE posts SET category_id = NULL WHERE category_id = ?').bind(id).run();
+    await ctx.env.DB.prepare('DELETE FROM categories WHERE id = ?').bind(id).run();
     return json({ ok: true });
   });
 

@@ -150,6 +150,7 @@ function mountEditor(): void {
     status: string;
     tags: string[];
     featured: number;
+    category_id?: number | string;
   };
 
   const theme = EditorView.theme(
@@ -199,6 +200,7 @@ function mountEditor(): void {
   const coverEl = document.getElementById('f-cover') as HTMLInputElement;
   const tagsEl = document.getElementById('f-tags') as HTMLInputElement;
   const featuredEl = document.getElementById('f-featured') as HTMLInputElement;
+  const categoryEl = document.getElementById('f-category') as HTMLSelectElement | null;
   const coverPreview = document.getElementById('cover-preview') as HTMLElement;
 
   const currentTags = (): string[] =>
@@ -328,6 +330,7 @@ function mountEditor(): void {
       tags: currentTags(),
       featured: featuredEl.checked ? 1 : 0,
       status,
+      category_id: categoryEl && categoryEl.value ? Number(categoryEl.value) : null,
     };
     try {
       const res = data.id
@@ -488,12 +491,77 @@ function mountSettings(): void {
   });
 }
 
+/* ------------------------------------------------------------- categories */
+
+function mountCategories(): void {
+  const addBtn = document.getElementById('cat-add') as HTMLButtonElement | null;
+  const newEl = document.getElementById('cat-new') as HTMLInputElement | null;
+  if (!addBtn || !newEl) return;
+
+  const add = async (): Promise<void> => {
+    const name = newEl.value.trim();
+    if (!name) {
+      toast('先填一个分类名称', 'err');
+      newEl.focus();
+      return;
+    }
+    try {
+      await api('/api/admin/categories', { method: 'POST', body: JSON.stringify({ name }) });
+      toast('分类已添加');
+      window.location.reload();
+    } catch (err) {
+      toast((err as Error).message, 'err');
+    }
+  };
+
+  addBtn.addEventListener('click', add);
+  newEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      void add();
+    }
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-cat-save]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.catSave;
+      const input = document.querySelector<HTMLInputElement>(`input.cat-name[data-id="${id}"]`);
+      if (!id || !input) return;
+      try {
+        await api(`/api/admin/categories/${id}`, {
+          method: 'PUT',
+          body: JSON.stringify({ name: input.value.trim() }),
+        });
+        toast('已保存');
+      } catch (err) {
+        toast((err as Error).message, 'err');
+      }
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-cat-del]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.catDel;
+      if (!id) return;
+      if (!window.confirm('删除这个分类？文章会变成「未分类」，不会删除文章。')) return;
+      try {
+        await api(`/api/admin/categories/${id}`, { method: 'DELETE' });
+        toast('分类已删除');
+        window.location.reload();
+      } catch (err) {
+        toast((err as Error).message, 'err');
+      }
+    });
+  });
+}
+
 /* ------------------------------------------------------------------ boot */
 
 function boot(): void {
   mountEditor();
   mountMedia();
   mountSettings();
+  mountCategories();
 }
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

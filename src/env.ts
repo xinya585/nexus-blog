@@ -24,6 +24,7 @@ export interface PostRow {
   created_at: string;
   updated_at: string;
   tags?: string;
+  category_id?: number | null;
 }
 
 export interface MediaRow {

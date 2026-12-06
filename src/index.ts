@@ -62,28 +62,47 @@ router.get('/posts', async (ctx) => {
   const { env, url } = ctx;
   const settings = await loadSettings(env);
   const { page, size, offset } = parsePagination(url, 12, 36);
-  const totalRow = await env.DB.prepare(
-    `SELECT COUNT(*) AS n FROM posts WHERE status = 'published'`,
-  ).first<{ n: number }>();
+
+  const { results: catRows } = await env.DB.prepare(
+    `SELECT c.id, c.name, COUNT(p.id) AS n FROM categories c
+       LEFT JOIN posts p ON p.category_id = c.id AND p.status = 'published'
+      GROUP BY c.id ORDER BY c.id ASC`,
+  ).all<{ id: number; name: string; n: number }>();
+  const categories = (catRows || []).map((c) => ({ id: Number(c.id), name: c.name, count: Number(c.n) || 0 }));
+
+  const wanted = Number(url.searchParams.get('category') || '');
+  const current = categories.find((c) => c.id === wanted) || null;
+
+  const where = current ? `status = 'published' AND category_id = ?` : `status = 'published'`;
+  const binds: unknown[] = current ? [current.id] : [];
+  const totalRow = await env.DB.prepare(`SELECT COUNT(*) AS n FROM posts WHERE ${where}`)
+    .bind(...binds)
+    .first<{ n: number }>();
   const { results } = await env.DB.prepare(
-    `SELECT * FROM posts WHERE status = 'published'
-      ORDER BY COALESCE(published_at, created_at) DESC LIMIT ? OFFSET ?`,
+    `SELECT * FROM posts WHERE ${where}
+      ORDER BY COALESCE(updated_at, published_at, created_at) DESC LIMIT ? OFFSET ?`,
   )
-    .bind(size, offset)
+    .bind(...binds, size, offset)
     .all<PostRow>();
   const total = Number(totalRow?.n || 0);
+  const allTotal = categories.reduce((sum, c) => sum + c.count, 0);
 
   return html(
     listPage(settings, url, {
-      title: '全部文章',
-      kicker: '归档 / 文章',
-      description: `共 ${total} 篇，按发布时间倒序排列。`,
+      title: current ? current.name : '全部文章',
+      kicker: current ? `分类 / ${current.name}` : '归档 / 文章',
+      description: current
+        ? `「${current.name}」分类共 ${total} 篇，按更新时间倒序排列。`
+        : `共 ${total} 篇，按更新时间倒序排列。`,
       posts: results || [],
       page,
       totalPages: Math.max(1, Math.ceil(total / size)),
-      base: '/posts',
-      empty: '还没有已发布的文章。',
+      base: current ? `/posts?category=${current.id}` : '/posts',
+      empty: current ? '这个分类下还没有已发布的文章。' : '还没有已发布的文章。',
       active: '/posts',
+      categories,
+      total: allTotal,
+      activeCategory: current ? current.id : null,
     }),
   );
 });
@@ -110,10 +129,23 @@ router.get('/post/:slug', async (ctx) => {
     .bind(post.published_at || post.created_at)
     .first<PostRow>();
 
+  const category = post.category_id
+    ? await env.DB.prepare('SELECT id, name FROM categories WHERE id = ?')
+        .bind(post.category_id)
+        .first<{ id: number; name: string }>()
+    : null;
+
   ctx.waitUntil?.(env.DB.prepare('UPDATE posts SET views = views + 1 WHERE id = ?').bind(post.id).run());
 
   return html(
-    postPage(settings, url, { post, html: rendered.html, toc: rendered.toc, prev: prev || null, next: next || null }),
+    postPage(settings, url, {
+      post,
+      html: rendered.html,
+      toc: rendered.toc,
+      prev: prev || null,
+      next: next || null,
+      category: category ? { id: Number(category.id), name: category.name } : null,
+    }),
     200,
     { 'cache-control': 'public, max-age=0, must-revalidate' },
   );

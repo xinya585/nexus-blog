@@ -6,6 +6,7 @@ import { bytes, esc, formatDate } from './util';
 const ICON = {
   dash: '<svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>',
   posts: '<svg class="i" viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>',
+  tag: '<svg class="i" viewBox="0 0 24 24"><path d="M4 5h9l7 7-7 7H4z"/><circle cx="8.5" cy="12" r="1.5"/></svg>',
   media: '<svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 16-5-5-6 6"/></svg>',
   gear: '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1Z"/></svg>',
   eye: '<svg class="i" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>',
@@ -26,6 +27,7 @@ function shell(
   const nav: [string, string, string][] = [
     ['/admin', '概览', ICON.dash],
     ['/admin/posts', '文章', ICON.posts],
+    ['/admin/categories', '分类', ICON.tag],
     ['/admin/media', '媒体库', ICON.media],
     ['/admin/settings', '设置', ICON.gear],
   ];
@@ -39,7 +41,7 @@ function shell(
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#04060c">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/site.css?v=8">
+<link rel="stylesheet" href="/assets/site.css?v=9">
 <script src="/theme.js?v=2"></script>
 ${head}
 </head>
@@ -120,7 +122,7 @@ export function loginPage(settings: Settings, opts: { csrf: string; error?: stri
 <title>${opts.needsSetup ? '初始化' : '登录'} · ${esc(settings.site_title)}</title>
 <meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#04060c">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/assets/site.css?v=8">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/assets/site.css?v=9">
 <script src="/theme.js?v=2"></script>
 </head><body>${body}</body></html>`;
 }
@@ -241,11 +243,48 @@ export function postsPage(
   return shell(settings, user, '/admin/posts', '文章', '工作台 / <b>文章</b>', content);
 }
 
+export function categoriesPage(
+  settings: Settings,
+  user: { name: string; email: string },
+  categories: { id: number; name: string; count: number }[],
+): string {
+  const rows = categories
+    .map(
+      (c) => `<tr data-row="${c.id}">
+      <td><input class="input cat-name" data-id="${c.id}" value="${esc(c.name)}" style="max-width:280px"></td>
+      <td class="mono">${c.count} 篇</td>
+      <td><div class="t-actions">
+        <button class="btn primary sm" type="button" data-cat-save="${c.id}">保存</button>
+        <a class="btn ghost sm" href="/posts?category=${c.id}" target="_blank" rel="noopener">查看</a>
+        <button class="btn danger sm" type="button" data-cat-del="${c.id}">删除</button>
+      </div></td>
+    </tr>`,
+    )
+    .join('');
+
+  const content = `
+  <section class="panel panel-pad" style="margin-bottom:16px">
+    <h3 style="margin:0 0 12px;font-size:15px">新建分类</h3>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <input class="input" id="cat-new" placeholder="分类名称，例如：教程 / 随笔 / 折腾" style="max-width:320px">
+      <button class="btn primary sm" type="button" id="cat-add">添加分类</button>
+    </div>
+    <p class="hint" style="margin:10px 0 0">分类用于把文章分组，一篇文章归属一个分类；在文章编辑器里可以选择。</p>
+  </section>
+  <section class="panel panel-pad">
+    ${categories.length
+      ? `<table class="table"><thead><tr><th>名称</th><th>文章数</th><th style="width:260px"></th></tr></thead><tbody>${rows}</tbody></table>`
+      : `<div class="empty"><div class="big">还没有分类</div><p>先在上方创建一个，然后在文章里选择它。</p></div>`}
+  </section>`;
+  return shell(settings, user, '/admin/categories', '分类', '工作台 / <b>分类</b>', content);
+}
+
 export function editorPage(
   settings: Settings,
   user: { name: string; email: string },
   post: PostRow | null,
   tags: { name: string; count: number }[],
+  categories: { id: number; name: string }[] = [],
 ): string {
   const data = {
     id: post?.id ?? null,
@@ -257,6 +296,7 @@ export function editorPage(
     status: post?.status || 'draft',
     tags: post?.tags ? post.tags.split(',') : [],
     featured: post?.featured ? 1 : 0,
+    category_id: post?.category_id ?? '',
   };
   const json = JSON.stringify(data).replace(/</g, '\\u003c');
 
@@ -315,6 +355,22 @@ export function editorPage(
         </div>
         <div id="cover-preview" style="border-radius:8px;overflow:hidden;border:1px solid var(--line);display:${data.cover ? 'block' : 'none'}">
           <img src="${esc(data.cover)}" alt="" style="width:100%;display:block;aspect-ratio:16/9;object-fit:cover">
+        </div>
+      </div>
+
+      <div class="panel side-card">
+        <h3>分类</h3>
+        <div class="field" style="margin-bottom:0">
+          <select class="input" id="f-category">
+            <option value="">未分类</option>
+            ${categories
+              .map(
+                (c) =>
+                  `<option value="${c.id}"${String(data.category_id) === String(c.id) ? ' selected' : ''}>${esc(c.name)}</option>`,
+              )
+              .join('')}
+          </select>
+          <span class="hint">一篇文章归入一个分类，可在<a href="/admin/categories" style="color:var(--cyan)">分类</a>页增删改。</span>
         </div>
       </div>
 
