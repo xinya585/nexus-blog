@@ -149,7 +149,7 @@ export function postCard(post: PostRow): string {
   return `<a class="post-card" href="/post/${encodeURIComponent(post.slug)}">
     ${cover}
     <div class="post-card-body">
-      <div class="meta"><span>${formatDate(post.published_at || post.created_at)}</span><span>·</span><span>${post.reading_time || 1} MIN</span></div>
+      <div class="meta"><span>${formatDate(post.published_at || post.created_at)}</span><span>·</span><span>${post.reading_time || 1} 分钟</span></div>
       <h3>${esc(post.title)}</h3>
       <p>${esc(post.summary || excerptFrom(post.content, 96))}</p>
     </div>
