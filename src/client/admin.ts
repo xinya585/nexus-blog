@@ -148,7 +148,6 @@ function mountEditor(): void {
     content: string;
     cover: string;
     status: string;
-    tags: string[];
     featured: number;
     category_id?: number | string;
   };
@@ -198,16 +197,9 @@ function mountEditor(): void {
   const slugEl = document.getElementById('f-slug') as HTMLInputElement;
   const summaryEl = document.getElementById('f-summary') as HTMLTextAreaElement;
   const coverEl = document.getElementById('f-cover') as HTMLInputElement;
-  const tagsEl = document.getElementById('f-tags') as HTMLInputElement;
   const featuredEl = document.getElementById('f-featured') as HTMLInputElement;
   const categoryEl = document.getElementById('f-category') as HTMLSelectElement | null;
   const coverPreview = document.getElementById('cover-preview') as HTMLElement;
-
-  const currentTags = (): string[] =>
-    tagsEl.value
-      .split(/[,，]/)
-      .map((t) => t.trim())
-      .filter(Boolean);
 
   function syncPreview(): void {
     api<{ html: string }>('/api/admin/preview', {
@@ -301,18 +293,6 @@ function mountEditor(): void {
   });
   coverEl.addEventListener('input', syncCover);
 
-  /* tag chips */
-  document.querySelectorAll<HTMLButtonElement>('[data-tag]').forEach((chip) => {
-    chip.addEventListener('click', () => {
-      const tag = chip.dataset.tag as string;
-      const list = currentTags();
-      if (!list.includes(tag)) {
-        list.push(tag);
-        tagsEl.value = list.join(', ');
-      }
-    });
-  });
-
   /* save */
   async function save(status: 'draft' | 'published'): Promise<void> {
     const title = titleEl.value.trim();
@@ -327,7 +307,6 @@ function mountEditor(): void {
       summary: summaryEl.value.trim(),
       content: view.state.doc.toString(),
       cover: coverEl.value.trim(),
-      tags: currentTags(),
       featured: featuredEl.checked ? 1 : 0,
       status,
       category_id: categoryEl && categoryEl.value ? Number(categoryEl.value) : null,

@@ -79,7 +79,6 @@ export function layout(opts: LayoutOptions): string {
   const nav = [
     ['/', '首页'],
     ['/posts', '文章'],
-    ['/tags', '标签'],
     ['/about', '关于'],
   ]
     .map(([href, label]) => `<a href="${href}"${active === href ? ' aria-current="page"' : ''}>${label}</a>`)
@@ -140,20 +139,6 @@ ${opts.hideChrome ? '' : `<footer class="site-foot">
 
 /* ------------------------------------------------------------- components */
 
-export function tagChips(tags: string | null | undefined, max = 3, asLinks = true): string {
-  if (!tags) return '';
-  return tags
-    .split(',')
-    .filter(Boolean)
-    .slice(0, max)
-    .map((t) =>
-      asLinks
-        ? `<a class="tag" href="/tag/${encodeURIComponent(t)}">${esc(t)}</a>`
-        : `<span class="tag">${esc(t)}</span>`,
-    )
-    .join('');
-}
-
 export function postCard(post: PostRow): string {
   const cover = post.cover
     ? `<img class="post-cover" src="${esc(post.cover)}" alt="" loading="lazy" decoding="async">`
@@ -164,7 +149,6 @@ export function postCard(post: PostRow): string {
       <div class="meta"><span>${formatDate(post.published_at || post.created_at)}</span><span>·</span><span>${post.reading_time || 1} MIN</span></div>
       <h3>${esc(post.title)}</h3>
       <p>${esc(post.summary || excerptFrom(post.content, 96))}</p>
-      <div class="tags">${tagChips(post.tags, 3, false)}</div>
     </div>
   </a>`;
 }
@@ -190,7 +174,7 @@ export interface HomeData {
   posts: PostRow[];
   latest: PostRow | null;
   totalPosts: number;
-  tagCount: number;
+  categoryCount: number;
   lastUpdated: string | null;
   totalViews: number;
 }
@@ -211,7 +195,6 @@ export function homePage(settings: Settings, url: URL, data: HomeData): string {
           <div class="meta"><span>${formatDate(featured.published_at || featured.created_at)}</span><span>·</span><span>${featured.reading_time || 1} 分钟阅读</span><span>·</span><span>${featured.views} 次浏览</span></div>
           <h2><a href="/post/${encodeURIComponent(featured.slug)}">${esc(featured.title)}</a></h2>
           <p>${esc(featured.summary || excerptFrom(featured.content, 130))}</p>
-          <div class="tags">${tagChips(featured.tags, 4)}</div>
           <div><a class="btn ghost" href="/post/${encodeURIComponent(featured.slug)}">阅读全文 ${ICON.arrow}</a></div>
         </div>
       </div>`
@@ -229,7 +212,7 @@ export function homePage(settings: Settings, url: URL, data: HomeData): string {
       </div>
       <div class="hero-stats">
         <div class="hstat"><b>${String(data.totalPosts).padStart(2, '0')}</b><span>已发布文章</span></div>
-        <div class="hstat"><b>${String(data.tagCount).padStart(2, '0')}</b><span>个主题标签</span></div>
+        <div class="hstat"><b>${String(data.categoryCount).padStart(2, '0')}</b><span>个分类</span></div>
         <div class="hstat"><b>${data.lastUpdated ? formatDate(data.lastUpdated).slice(5) : '—'}</b><span>最近更新</span></div>
       </div>
     </div>
@@ -302,7 +285,6 @@ export function postPage(settings: Settings, url: URL, data: ArticleData): strin
       </div>
       <h1>${esc(post.title)}</h1>
       ${post.summary ? `<p class="article-summary">${esc(post.summary)}</p>` : ''}
-      <div class="tags">${tagChips(post.tags, 8)}</div>
       ${post.cover ? `<figure class="article-cover"><img src="${esc(post.cover)}" alt="" loading="eager"></figure>` : ''}
     </header>
     <div class="article-layout">
@@ -399,27 +381,6 @@ export function listPage(settings: Settings, url: URL, data: ListData): string {
   });
 }
 
-export function tagsPage(settings: Settings, url: URL, tags: { name: string; slug: string; count: number }[]): string {
-  const origin = originOf(settings, url);
-  const content = `<main class="wrap">
-  <div class="page-head">
-    <div class="kicker">索引 / 标签</div>
-    <h1>标签索引</h1>
-    <p>共 ${tags.length} 个标签，按文章数量排序。</p>
-    <div class="tag-cloud">
-      ${tags
-        .map(
-          (t) =>
-            `<a class="tag${t.count > 2 ? ' violet' : ''}" href="/tag/${encodeURIComponent(t.name)}">${esc(t.name)} <span style="opacity:.55">${t.count}</span></a>`,
-        )
-        .join('')}
-    </div>
-  </div>
-  <section class="section"></section>
-</main>`;
-  return layout({ settings, title: '标签索引', origin, canonical: '/tags', content });
-}
-
 export function aboutPage(settings: Settings, url: URL): string {
   const origin = originOf(settings, url);
   const html = renderMarkdown(settings.about_md || '').html;
@@ -484,17 +445,16 @@ ${items}
 </channel></rss>`;
 }
 
-export function sitemap(origin: string, posts: PostRow[], tags: string[]): string {
+export function sitemap(origin: string, posts: PostRow[], categories: { id: number }[] = []): string {
   const urls = [
     `<url><loc>${origin}/</loc><changefreq>daily</changefreq></url>`,
     `<url><loc>${origin}/posts</loc><changefreq>daily</changefreq></url>`,
-    `<url><loc>${origin}/tags</loc></url>`,
     `<url><loc>${origin}/about</loc></url>`,
     ...posts.map(
       (p) =>
         `<url><loc>${origin}/post/${encodeURIComponent(p.slug)}</loc><lastmod>${new Date(p.updated_at).toISOString().slice(0, 10)}</lastmod></url>`,
     ),
-    ...tags.map((t) => `<url><loc>${origin}/tag/${encodeURIComponent(t)}</loc></url>`),
+    ...categories.map((c) => `<url><loc>${origin}/posts?category=${c.id}</loc></url>`),
   ].join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">

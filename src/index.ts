@@ -12,7 +12,6 @@ import {
   postPage,
   rssFeed,
   sitemap,
-  tagsPage,
   type Settings,
 } from './views';
 import { esc, html, json, parsePagination, text, truncate } from './util';
@@ -39,9 +38,7 @@ router.get('/', async (ctx) => {
     `SELECT COUNT(*) AS total, COALESCE(SUM(views),0) AS views, MAX(updated_at) AS updated
        FROM posts WHERE status = 'published'`,
   ).first<{ total: number; views: number; updated: string | null }>();
-  const tagAgg = await env.DB.prepare(
-    `SELECT COUNT(DISTINCT t.tag) AS n FROM post_tags t JOIN posts p ON p.id = t.post_id WHERE p.status = 'published'`,
-  ).first<{ n: number }>();
+  const catAgg = await env.DB.prepare(`SELECT COUNT(*) AS n FROM categories`).first<{ n: number }>();
 
   // 首页只展示一条置顶 + 六张卡片，完整列表交给 /posts
   const posts = await publishedPosts(env, 7, 0);
@@ -51,7 +48,7 @@ router.get('/', async (ctx) => {
     posts,
     latest: posts[0] || null,
     totalPosts: total,
-    tagCount: Number(tagAgg?.n || 0),
+    categoryCount: Number(catAgg?.n || 0),
     lastUpdated: agg?.updated || null,
     totalViews: Number(agg?.views || 0),
   });
@@ -85,7 +82,8 @@ router.get('/posts', async (ctx) => {
     .bind(...binds, size, offset)
     .all<PostRow>();
   const total = Number(totalRow?.n || 0);
-  const allTotal = categories.reduce((sum, c) => sum + c.count, 0);
+  const allRow = await env.DB.prepare(`SELECT COUNT(*) AS n FROM posts WHERE status = 'published'`).first<{ n: number }>();
+  const allTotal = Number(allRow?.n || 0);
 
   return html(
     listPage(settings, url, {
@@ -151,48 +149,9 @@ router.get('/post/:slug', async (ctx) => {
   );
 });
 
-router.get('/tags', async (ctx) => {
-  const settings = await loadSettings(ctx.env);
-  const { results } = await ctx.env.DB.prepare(
-    `SELECT t.tag AS name, COUNT(*) AS count FROM post_tags t
-       JOIN posts p ON p.id = t.post_id WHERE p.status = 'published'
-      GROUP BY t.tag ORDER BY count DESC, t.tag ASC`,
-  ).all<{ name: string; count: number }>();
-  const tags = (results || []).map((t) => ({ name: t.name, slug: t.name, count: Number(t.count) }));
-  return html(tagsPage(settings, ctx.url, tags));
-});
-
-router.get('/tag/:name', async (ctx) => {
-  const { env, url } = ctx;
-  const settings = await loadSettings(env);
-  const name = ctx.params.name;
-  const { page, size, offset } = parsePagination(url, 12, 36);
-  const totalRow = await env.DB.prepare(
-    `SELECT COUNT(*) AS n FROM post_tags t JOIN posts p ON p.id = t.post_id WHERE p.status='published' AND t.tag = ?`,
-  )
-    .bind(name)
-    .first<{ n: number }>();
-  const { results } = await env.DB.prepare(
-    `SELECT p.* FROM post_tags t JOIN posts p ON p.id = t.post_id
-      WHERE p.status='published' AND t.tag = ?
-      ORDER BY COALESCE(p.published_at, p.created_at) DESC LIMIT ? OFFSET ?`,
-  )
-    .bind(name, size, offset)
-    .all<PostRow>();
-
-  return html(
-    listPage(settings, url, {
-      title: `#${name}`,
-      kicker: '主题',
-      description: `标记为「${name}」的全部文章。`,
-      posts: results || [],
-      page,
-      totalPages: Math.max(1, Math.ceil(Number(totalRow?.n || 0) / size)),
-      base: `/tag/${encodeURIComponent(name)}`,
-      empty: '这个标签下暂时没有文章。',
-    }),
-  );
-});
+// 标签功能已下线，旧链接统一回到文章列表
+router.get('/tags', async () => new Response(null, { status: 301, headers: { location: '/posts' } }));
+router.get('/tag/:name', async () => new Response(null, { status: 301, headers: { location: '/posts' } }));
 
 router.get('/search', async (ctx) => {
   const { env, url } = ctx;
@@ -258,10 +217,8 @@ router.get('/sitemap.xml', async (ctx) => {
   const settings = await loadSettings(ctx.env);
   const origin = (ctx.env.SITE_URL || settings.site_url || originOf(settings, ctx.url)).replace(/\/$/, '');
   const posts = await publishedPosts(ctx.env, 2000);
-  const { results } = await ctx.env.DB.prepare(
-    `SELECT DISTINCT tag FROM post_tags`,
-  ).all<{ tag: string }>();
-  return new Response(sitemap(origin, posts, (results || []).map((r) => r.tag)), {
+  const { results } = await ctx.env.DB.prepare(`SELECT id FROM categories ORDER BY id ASC`).all<{ id: number }>();
+  return new Response(sitemap(origin, posts, (results || []).map((r) => ({ id: Number(r.id) }))), {
     headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=600' },
   });
 });

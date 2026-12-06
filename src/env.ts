@@ -23,7 +23,6 @@ export interface PostRow {
   published_at: string | null;
   created_at: string;
   updated_at: string;
-  tags?: string;
   category_id?: number | null;
 }
 

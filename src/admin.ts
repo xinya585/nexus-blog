@@ -82,37 +82,8 @@ async function ensureSlug(env: Env, raw: string, title: string, ignoreId: number
   return `${base}-${uniqueSlugPart()}`;
 }
 
-function normTags(input: unknown): string[] {
-  if (Array.isArray(input)) {
-    return [...new Set(input.map((t) => String(t).trim()).filter(Boolean))].slice(0, 12);
-  }
-  if (typeof input === 'string') {
-    return [...new Set(input.split(/[,，]/).map((t) => t.trim()).filter(Boolean))].slice(0, 12);
-  }
-  return [];
-}
-
-async function syncTags(env: Env, postId: number, tags: string[]): Promise<void> {
-  await env.DB.prepare('DELETE FROM post_tags WHERE post_id = ?').bind(postId).run();
-  for (const tag of tags) {
-    await env.DB.prepare('INSERT OR IGNORE INTO post_tags (post_id, tag) VALUES (?, ?)').bind(postId, tag).run();
-  }
-}
-
 async function getPost(env: Env, id: number): Promise<PostRow | null> {
   return env.DB.prepare('SELECT * FROM posts WHERE id = ?').bind(id).first<PostRow>();
-}
-
-async function allTags(env: Env, limit = 100): Promise<{ name: string; count: number }[]> {
-  const { results } = await env.DB.prepare(
-    `SELECT t.tag AS name, COUNT(*) AS count
-       FROM post_tags t JOIN posts p ON p.id = t.post_id
-      WHERE p.status = 'published'
-      GROUP BY t.tag ORDER BY count DESC, t.tag ASC LIMIT ?`,
-  )
-    .bind(limit)
-    .all<{ name: string; count: number }>();
-  return results || [];
 }
 
 async function listCategories(env: Env): Promise<{ id: number; name: string; count: number }[]> {
@@ -240,7 +211,7 @@ export function registerAdmin(r: Router): void {
               COALESCE(SUM(views),0) AS views
          FROM posts`,
     ).first<{ total: number; published: number; drafts: number; views: number }>();
-    const tagCount = await env.DB.prepare('SELECT COUNT(DISTINCT tag) AS n FROM post_tags').first<{ n: number }>();
+    const catCount = await env.DB.prepare('SELECT COUNT(*) AS n FROM categories').first<{ n: number }>();
     const mediaAgg = await env.DB.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(size),0) AS bytes FROM media').first<{
       n: number;
       bytes: number;
@@ -258,7 +229,7 @@ export function registerAdmin(r: Router): void {
         views: Number(stats?.views || 0),
         mediaCount: Number(mediaAgg?.n || 0),
         mediaBytes: Number(mediaAgg?.bytes || 0),
-        tags: Number(tagCount?.n || 0),
+        categories: Number(catCount?.n || 0),
       },
       recent.results || [],
       latestMedia.results || [],
@@ -307,9 +278,8 @@ export function registerAdmin(r: Router): void {
   r.get('/admin/posts/new', async (ctx) => {
     if (!ctx.user) return redirect('/admin/login');
     const settings = await loadSettings(ctx.env);
-    const tags = await allTags(ctx.env, 40);
     const categories = await listCategories(ctx.env);
-    const page = V.editorPage(settings, ctx.user, null, tags, categories);
+    const page = V.editorPage(settings, ctx.user, null, categories);
     const csrf = A.issueCsrf(ctx.req);
     return withCookie(html(page), csrf.cookie);
   });
@@ -320,9 +290,8 @@ export function registerAdmin(r: Router): void {
     const post = Number.isFinite(id) ? await getPost(ctx.env, id) : null;
     if (!post) return redirect('/admin/posts');
     const settings = await loadSettings(ctx.env);
-    const tags = await allTags(ctx.env, 40);
     const categories = await listCategories(ctx.env);
-    const page = V.editorPage(settings, ctx.user, post, tags, categories);
+    const page = V.editorPage(settings, ctx.user, post, categories);
     const csrf = A.issueCsrf(ctx.req);
     return withCookie(html(page), csrf.cookie);
   });
@@ -375,13 +344,12 @@ export function registerAdmin(r: Router): void {
     const slug = await ensureSlug(ctx.env, String(body.slug || ''), title, null);
     const summary = String(body.summary || '').trim() || excerptFrom(content, 140);
     const cover = String(body.cover || '').trim() || null;
-    const tags = normTags(body.tags);
     const featured = body.featured ? 1 : 0;
     const categoryId = await resolveCategoryId(ctx.env, body.category_id);
 
     const res = await ctx.env.DB.prepare(
-      `INSERT INTO posts (slug, title, summary, content, cover, status, featured, tags, views, reading_time, published_at, category_id, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, datetime('now'), datetime('now'))`,
+      `INSERT INTO posts (slug, title, summary, content, cover, status, featured, views, reading_time, published_at, category_id, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, datetime('now'), datetime('now'))`,
     )
       .bind(
         slug,
@@ -391,14 +359,12 @@ export function registerAdmin(r: Router): void {
         cover,
         status,
         featured,
-        tags.join(','),
         readingTime(content),
         status === 'published' ? new Date().toISOString() : null,
         categoryId,
       )
       .run();
     const id = Number(res.meta.last_row_id);
-    await syncTags(ctx.env, id, tags);
     return json({ ok: true, id, slug });
   });
 
@@ -417,13 +383,12 @@ export function registerAdmin(r: Router): void {
     const slug = await ensureSlug(ctx.env, String(body.slug || ''), title, id);
     const summary = String(body.summary || '').trim() || excerptFrom(content, 140);
     const cover = String(body.cover || '').trim() || null;
-    const tags = normTags(body.tags);
     const featured = body.featured ? 1 : 0;
     const categoryId = await resolveCategoryId(ctx.env, body.category_id);
     const publishedAt = status === 'published' ? existing.published_at || new Date().toISOString() : null;
 
     await ctx.env.DB.prepare(
-      `UPDATE posts SET slug=?, title=?, summary=?, content=?, cover=?, status=?, featured=?, tags=?, category_id=?,
+      `UPDATE posts SET slug=?, title=?, summary=?, content=?, cover=?, status=?, featured=?, category_id=?,
          reading_time=?, published_at=?, updated_at=datetime('now') WHERE id=?`,
     )
       .bind(
@@ -434,14 +399,12 @@ export function registerAdmin(r: Router): void {
         cover,
         status,
         featured,
-        tags.join(','),
         categoryId,
         readingTime(content),
         publishedAt,
         id,
       )
       .run();
-    await syncTags(ctx.env, id, tags);
     return json({ ok: true, id, slug });
   });
 
@@ -450,7 +413,6 @@ export function registerAdmin(r: Router): void {
     if (blocked) return blocked;
     const id = Number(ctx.params.id);
     if (!Number.isFinite(id)) return bad('bad id');
-    await ctx.env.DB.prepare('DELETE FROM post_tags WHERE post_id = ?').bind(id).run();
     await ctx.env.DB.prepare('DELETE FROM posts WHERE id = ?').bind(id).run();
     return json({ ok: true });
   });

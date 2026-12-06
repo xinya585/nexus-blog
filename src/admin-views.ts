@@ -134,7 +134,7 @@ export interface AdminStats {
   views: number;
   mediaCount: number;
   mediaBytes: number;
-  tags: number;
+  categories: number;
 }
 
 export function dashboardPage(
@@ -148,7 +148,7 @@ export function dashboardPage(
   <div class="stats">
     <div class="stat"><span class="k">文章</span><span class="v">${stats.total}</span><span class="d">${stats.published} 已发布 · ${stats.drafts} 草稿</span></div>
     <div class="stat"><span class="k">浏览</span><span class="v">${stats.views}</span><span class="d">全部文章累计</span></div>
-    <div class="stat"><span class="k">标签</span><span class="v">${stats.tags}</span><span class="d">主题标签</span></div>
+    <div class="stat"><span class="k">分类</span><span class="v">${stats.categories}</span><span class="d">内容分区</span></div>
     <div class="stat"><span class="k">媒体</span><span class="v">${stats.mediaCount}</span><span class="d">${bytes(stats.mediaBytes)} 占用</span></div>
   </div>
 
@@ -199,7 +199,6 @@ export function postsPage(
       (p) => `<tr>
       <td><a class="t-title" href="/admin/posts/${p.id}">${esc(p.title)}</a><div class="mono" style="font-size:10.5px;margin-top:2px">/${esc(p.slug)}</div></td>
       <td>${p.status === 'published' ? '<span class="pill live dot">已发布</span>' : '<span class="pill draft dot">草稿</span>'}</td>
-      <td class="mono">${esc(p.tags || '—')}</td>
       <td class="mono">${p.views}</td>
       <td class="mono">${formatDate(p.updated_at, true)}</td>
       <td><div class="t-actions">
@@ -232,7 +231,7 @@ export function postsPage(
       </form>
     </div>
     ${posts.length
-      ? `<table class="table"><thead><tr><th>标题</th><th>状态</th><th>标签</th><th>浏览</th><th>更新</th><th></th></tr></thead><tbody>${rows}</tbody></table>`
+      ? `<table class="table"><thead><tr><th>标题</th><th>状态</th><th>浏览</th><th>更新</th><th></th></tr></thead><tbody>${rows}</tbody></table>`
       : `<div class="empty"><div class="big">暂无结果</div><p>没有符合条件的文章。</p></div>`}
   </section>
   ${opts.totalPages > 1
@@ -283,7 +282,6 @@ export function editorPage(
   settings: Settings,
   user: { name: string; email: string },
   post: PostRow | null,
-  tags: { name: string; count: number }[],
   categories: { id: number; name: string }[] = [],
 ): string {
   const data = {
@@ -294,7 +292,6 @@ export function editorPage(
     content: post?.content || '',
     cover: post?.cover || '',
     status: post?.status || 'draft',
-    tags: post?.tags ? post.tags.split(',') : [],
     featured: post?.featured ? 1 : 0,
     category_id: post?.category_id ?? '',
   };
@@ -371,17 +368,6 @@ export function editorPage(
               .join('')}
           </select>
           <span class="hint">一篇文章归入一个分类，可在<a href="/admin/categories" style="color:var(--cyan)">分类</a>页增删改。</span>
-        </div>
-      </div>
-
-      <div class="panel side-card">
-        <h3>标签</h3>
-        <div class="field" style="margin-bottom:8px">
-          <input class="input" id="f-tags" value="${esc(data.tags.join(', '))}" placeholder="cloudflare, worker">
-          <span class="hint">用逗号分隔，不存在会自动创建。</span>
-        </div>
-        <div class="tag-cloud" style="margin-top:0">
-          ${tags.slice(0, 14).map((t) => `<button class="tag" type="button" data-tag="${esc(t.name)}" style="cursor:pointer">${esc(t.name)}</button>`).join('')}
         </div>
       </div>
 
