@@ -263,7 +263,7 @@ svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-widt
 .tag.violet { color: #c4b5fd; background: rgba(139, 92, 246, .09); border-color: rgba(139, 92, 246, .2); }
 
 /* categories */
-.cat-bar { display: flex; flex-wrap: wrap; gap: 10px; margin: -6px 0 28px; }
+.cat-bar { display: flex; flex-wrap: wrap; gap: 10px; margin: 22px 0 0; }
 .cat-chip {
   display: inline-flex; align-items: center; gap: 8px;
   padding: 8px 16px; border-radius: 999px; text-decoration: none;

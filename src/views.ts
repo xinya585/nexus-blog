@@ -102,7 +102,7 @@ ${canonical ? `<meta property="og:url" content="${esc(canonical)}">` : ''}
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="alternate" type="application/rss+xml" title="${esc(siteTitle)}" href="/rss.xml">
-<link rel="stylesheet" href="/assets/site.css?v=9">
+<link rel="stylesheet" href="/assets/site.css?v=10">
 <script src="/theme.js?v=2"></script>
 ${opts.head || ''}
 </head>
@@ -379,8 +379,8 @@ export function listPage(settings: Settings, url: URL, data: ListData): string {
     <div class="kicker">${esc(data.kicker)}</div>
     <h1>${esc(data.title)}</h1>
     ${data.description ? `<p>${esc(data.description)}</p>` : ''}
+    ${data.categories ? categoryBar(data.categories, data.total ?? 0, data.activeCategory) : ''}
   </div>
-  ${data.categories ? categoryBar(data.categories, data.total ?? 0, data.activeCategory) : ''}
   <section class="section">
     ${data.posts.length
       ? `<div class="post-grid">${data.posts.map(postCard).join('')}</div>`
