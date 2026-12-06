@@ -134,13 +134,17 @@ ${opts.hideChrome ? '' : `<footer class="site-foot">
 
 /* ------------------------------------------------------------- components */
 
-export function tagChips(tags: string | null | undefined, max = 3): string {
+export function tagChips(tags: string | null | undefined, max = 3, asLinks = true): string {
   if (!tags) return '';
   return tags
     .split(',')
     .filter(Boolean)
     .slice(0, max)
-    .map((t) => `<a class="tag" href="/tag/${encodeURIComponent(t)}">${esc(t)}</a>`)
+    .map((t) =>
+      asLinks
+        ? `<a class="tag" href="/tag/${encodeURIComponent(t)}">${esc(t)}</a>`
+        : `<span class="tag">${esc(t)}</span>`,
+    )
     .join('');
 }
 
@@ -154,7 +158,7 @@ export function postCard(post: PostRow): string {
       <div class="meta"><span>${formatDate(post.published_at || post.created_at)}</span><span>·</span><span>${post.reading_time || 1} MIN</span></div>
       <h3>${esc(post.title)}</h3>
       <p>${esc(post.summary || excerptFrom(post.content, 96))}</p>
-      <div class="tags">${tagChips(post.tags)}</div>
+      <div class="tags">${tagChips(post.tags, 3, false)}</div>
     </div>
   </a>`;
 }
