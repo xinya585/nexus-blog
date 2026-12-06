@@ -85,6 +85,22 @@ export function originOf(settings: Settings, url: URL): string {
   return (settings.site_url || url.origin).replace(/\/$/, '');
 }
 
+/** 社交链接规范化：允许填用户名、@用户名、域名路径或完整 URL */
+export function socialUrl(kind: 'github' | 'x' | 'telegram' | 'email', raw: string): string {
+  const v = (raw || '').trim();
+  if (!v) return '';
+  if (kind === 'email') return /^mailto:/i.test(v) ? v : `mailto:${v.replace(/^mailto:/i, '')}`;
+  if (/^https?:\/\//i.test(v)) return v;
+
+  const bare = v.replace(/^@/, '').replace(/^\/+/, '').replace(/\/+$/, '');
+  const hosts: Record<string, string> = { github: 'github.com', x: 'x.com', telegram: 't.me' };
+  const host = hosts[kind];
+  /* 用户把 www.github.com/xxx、t.me/xxx 这类写法直接贴进来时补协议 */
+  if (new RegExp(`^(www\\.)?${host.replace('.', '\\.')}\\/`, 'i').test(bare)) return `https://${bare}`;
+  if (kind === 'x' && /^(www\.)?(twitter\.com)\//i.test(bare)) return `https://${bare}`;
+  return `https://${host}/${bare}`;
+}
+
 /* ------------------------------------------------------------------ icons */
 
 const ICON = {
@@ -181,7 +197,7 @@ ${opts.hideChrome ? '' : `<footer class="site-foot">
     <div class="foot-links">
       <a href="/rss.xml">RSS</a>
       <a href="/sitemap.xml">SITEMAP</a>
-      ${settings.social_github ? `<a href="${esc(settings.social_github)}" target="_blank" rel="noopener">GITHUB</a>` : ''}
+      ${settings.social_github ? `<a href="${esc(socialUrl('github', settings.social_github))}" target="_blank" rel="noopener">GITHUB</a>` : ''}
     </div>
   </div>
 </footer>`}
@@ -448,10 +464,10 @@ export function aboutPage(settings: Settings, url: URL): string {
   const origin = originOf(settings, url);
   const html = renderMarkdown(settings.about_md || '').html;
   const social = [
-    settings.social_github ? `<a class="tag" href="${esc(settings.social_github)}" target="_blank" rel="noopener">GitHub</a>` : '',
-    settings.social_x ? `<a class="tag" href="${esc(settings.social_x)}" target="_blank" rel="noopener">X</a>` : '',
-    settings.social_telegram ? `<a class="tag" href="${esc(settings.social_telegram)}" target="_blank" rel="noopener">Telegram</a>` : '',
-    settings.social_email ? `<a class="tag" href="mailto:${esc(settings.social_email)}">Email</a>` : '',
+    settings.social_github ? `<a class="tag" href="${esc(socialUrl('github', settings.social_github))}" target="_blank" rel="noopener">GitHub</a>` : '',
+    settings.social_x ? `<a class="tag" href="${esc(socialUrl('x', settings.social_x))}" target="_blank" rel="noopener">X</a>` : '',
+    settings.social_telegram ? `<a class="tag" href="${esc(socialUrl('telegram', settings.social_telegram))}" target="_blank" rel="noopener">Telegram</a>` : '',
+    settings.social_email ? `<a class="tag" href="${esc(socialUrl('email', settings.social_email))}">Email</a>` : '',
   ].join('');
 
   const content = `<main class="wrap">
