@@ -46,7 +46,7 @@ ${head}
 <div class="admin">
   <aside class="side">
     <a class="brand" href="/admin">${logo(26)}<b style="font-size:14px">${esc(settings.site_title)}</b></a>
-    <div class="side-label">Workspace</div>
+    <div class="side-label">工作台</div>
     ${nav
       .map(
         ([href, label, icon]) =>
@@ -91,17 +91,17 @@ export function loginPage(settings: Settings, opts: { csrf: string; error?: stri
       <input type="hidden" name="csrf" value="${esc(opts.csrf)}">
       ${opts.needsSetup ? `<div class="field"><label for="name">显示名称</label><input class="input" id="name" name="name" placeholder="admin" autocomplete="nickname"></div>` : ''}
       <div class="field">
-        <label for="email">邮箱</label>
-        <input class="input" id="email" name="email" type="email" required autocomplete="username" placeholder="you@example.com">
+        <label for="email">${opts.needsSetup ? '邮箱' : '邮箱或用户名'}</label>
+        <input class="input" id="email" name="email" type="${opts.needsSetup ? 'email' : 'text'}" required autocomplete="username" placeholder="${opts.needsSetup ? 'you@example.com' : 'admin'}">
       </div>
       <div class="field">
         <label for="password">密码</label>
-        <input class="input" id="password" name="password" type="password" required autocomplete="${opts.needsSetup ? 'new-password' : 'current-password'}" placeholder="至少 8 位">
+        <input class="input" id="password" name="password" type="password" required autocomplete="${opts.needsSetup ? 'new-password' : 'current-password'}" placeholder="${opts.needsSetup ? '至少 8 位' : '输入密码'}">
         ${opts.needsSetup ? '<span class="hint">建议 12 位以上，混大小写与符号。</span>' : ''}
       </div>
       <button class="btn primary block" type="submit">${opts.needsSetup ? '创建并进入' : '进入控制台'}</button>
     </form>
-    <div class="auth-foot">NEXUS · edge-native blog engine</div>
+    <div class="auth-foot">NEXUS · 边缘原生博客引擎</div>
   </div>
 </div>`;
   return `<!DOCTYPE html><html lang="zh-CN"><head>
@@ -131,30 +131,30 @@ export function dashboardPage(
 ): string {
   const content = `
   <div class="stats">
-    <div class="stat"><span class="k">Posts</span><span class="v">${stats.total}</span><span class="d">${stats.published} 已发布 · ${stats.drafts} 草稿</span></div>
-    <div class="stat"><span class="k">Views</span><span class="v">${stats.views}</span><span class="d">全部文章累计</span></div>
-    <div class="stat"><span class="k">Tags</span><span class="v">${stats.tags}</span><span class="d">主题标签</span></div>
-    <div class="stat"><span class="k">Media</span><span class="v">${stats.mediaCount}</span><span class="d">${bytes(stats.mediaBytes)} 占用</span></div>
+    <div class="stat"><span class="k">文章</span><span class="v">${stats.total}</span><span class="d">${stats.published} 已发布 · ${stats.drafts} 草稿</span></div>
+    <div class="stat"><span class="k">浏览</span><span class="v">${stats.views}</span><span class="d">全部文章累计</span></div>
+    <div class="stat"><span class="k">标签</span><span class="v">${stats.tags}</span><span class="d">主题标签</span></div>
+    <div class="stat"><span class="k">媒体</span><span class="v">${stats.mediaCount}</span><span class="d">${bytes(stats.mediaBytes)} 占用</span></div>
   </div>
 
   <div style="display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:16px" class="dash-grid">
     <section class="panel panel-pad">
-      <div class="panel-head"><h2>最近文章</h2><a class="note" href="/admin/posts">ALL →</a></div>
+      <div class="panel-head"><h2>最近文章</h2><a class="note" href="/admin/posts">查看全部 →</a></div>
       ${recent.length
         ? `<table class="table"><thead><tr><th>标题</th><th>状态</th><th>更新</th></tr></thead><tbody>${recent
             .map(
               (p) => `<tr>
           <td><a class="t-title" href="/admin/posts/${p.id}">${esc(p.title)}</a></td>
-          <td>${p.status === 'published' ? '<span class="pill live dot">LIVE</span>' : '<span class="pill draft dot">DRAFT</span>'}</td>
+          <td>${p.status === 'published' ? '<span class="pill live dot">已发布</span>' : '<span class="pill draft dot">草稿</span>'}</td>
           <td class="mono">${formatDate(p.updated_at, true)}</td>
         </tr>`,
             )
             .join('')}</tbody></table>`
-        : `<div class="empty"><div class="big">NO POSTS</div><p>从右上角「写文章」开始。</p></div>`}
+        : `<div class="empty"><div class="big">暂无文章</div><p>从右上角「写文章」开始。</p></div>`}
     </section>
 
     <section class="panel panel-pad">
-      <div class="panel-head"><h2>最近上传</h2><a class="note" href="/admin/media">LIBRARY →</a></div>
+      <div class="panel-head"><h2>最近上传</h2><a class="note" href="/admin/media">媒体库 →</a></div>
       ${media.length
         ? `<div class="media-grid" style="grid-template-columns:repeat(2,1fr)">${media
             .map(
@@ -165,10 +165,10 @@ export function dashboardPage(
               }</div></div>`,
             )
             .join('')}</div>`
-        : `<div class="empty"><div class="big">EMPTY</div><p>还没有上传文件。</p></div>`}
+        : `<div class="empty"><div class="big">暂无文件</div><p>还没有上传文件。</p></div>`}
     </section>
   </div>`;
-  return shell(settings, user, '/admin', '概览', 'WORKSPACE / <b>OVERVIEW</b>', content);
+  return shell(settings, user, '/admin', '概览', '工作台 / <b>概览</b>', content);
 }
 
 export function postsPage(
@@ -183,7 +183,7 @@ export function postsPage(
     .map(
       (p) => `<tr>
       <td><a class="t-title" href="/admin/posts/${p.id}">${esc(p.title)}</a><div class="mono" style="font-size:10.5px;margin-top:2px">/${esc(p.slug)}</div></td>
-      <td>${p.status === 'published' ? '<span class="pill live dot">LIVE</span>' : '<span class="pill draft dot">DRAFT</span>'}</td>
+      <td>${p.status === 'published' ? '<span class="pill live dot">已发布</span>' : '<span class="pill draft dot">草稿</span>'}</td>
       <td class="mono">${esc(p.tags || '—')}</td>
       <td class="mono">${p.views}</td>
       <td class="mono">${formatDate(p.updated_at, true)}</td>
@@ -218,14 +218,14 @@ export function postsPage(
     </div>
     ${posts.length
       ? `<table class="table"><thead><tr><th>标题</th><th>状态</th><th>标签</th><th>浏览</th><th>更新</th><th></th></tr></thead><tbody>${rows}</tbody></table>`
-      : `<div class="empty"><div class="big">NO RESULT</div><p>没有符合条件的文章。</p></div>`}
+      : `<div class="empty"><div class="big">暂无结果</div><p>没有符合条件的文章。</p></div>`}
   </section>
   ${opts.totalPages > 1
     ? `<nav class="pager">${Array.from({ length: opts.totalPages }, (_, i) => i + 1)
         .map((p) => (p === opts.page ? `<span class="on">${p}</span>` : `<a href="${qs(p)}">${p}</a>`))
         .join('')}</nav>`
     : ''}`;
-  return shell(settings, user, '/admin/posts', '文章', 'WORKSPACE / <b>POSTS</b>', content);
+  return shell(settings, user, '/admin/posts', '文章', '工作台 / <b>文章</b>', content);
 }
 
 export function editorPage(
@@ -270,8 +270,8 @@ export function editorPage(
 
       <div class="panel cm-shell">
         <div class="cm-tabs">
-          <button class="cm-tab on" type="button" data-tab="edit">MARKDOWN</button>
-          <button class="cm-tab" type="button" data-tab="preview">PREVIEW</button>
+          <button class="cm-tab on" type="button" data-tab="edit">编辑</button>
+          <button class="cm-tab" type="button" data-tab="preview">预览</button>
         </div>
         <div class="cm-host" id="editor-host"></div>
         <div class="preview-pane prose" id="preview-pane"></div>
@@ -330,7 +330,7 @@ export function editorPage(
     user,
     '/admin/posts',
     post ? '编辑文章' : '新建文章',
-    `WORKSPACE / <b>POSTS</b> / ${post ? `#${post.id}` : 'NEW'}`,
+    `工作台 / <b>文章</b> / ${post ? `#${post.id}` : '新建'}`,
     content,
   );
 }
@@ -345,7 +345,7 @@ export function mediaPage(
   <section class="panel panel-pad">
     <div class="panel-head"><h2>上传</h2><span class="note">${media.length} 个文件 · ${bytes(usage)}</span></div>
     <div class="dropzone" id="dropzone">
-      <div class="big">DROP FILES HERE</div>
+      <div class="big">拖拽文件到此处</div>
       <div class="small">图片与视频，单文件上限 80 MB · 点击也可选择</div>
       <input type="file" id="file-input" multiple accept="image/*,video/*" hidden>
     </div>
@@ -371,9 +371,9 @@ export function mediaPage(
       </div>`,
           )
           .join('')}</div>`
-      : `<div class="empty"><div class="big">EMPTY</div><p>上传第一张图片试试。</p></div>`}
+      : `<div class="empty"><div class="big">暂无文件</div><p>上传第一张图片试试。</p></div>`}
   </section>`;
-  return shell(settings, user, '/admin/media', '媒体库', 'WORKSPACE / <b>MEDIA</b>', content);
+  return shell(settings, user, '/admin/media', '媒体库', '工作台 / <b>媒体库</b>', content);
 }
 
 export function settingsPage(
@@ -415,7 +415,7 @@ export function settingsPage(
       </section>
 
       <section class="panel panel-pad">
-        <div class="panel-head"><h2>关于页面</h2><span class="note">MARKDOWN</span></div>
+        <div class="panel-head"><h2>关于页面</h2><span class="note">Markdown</span></div>
         ${f('about_md', '内容', { rows: 10, ph: '支持 Markdown…' })}
         ${f('footer_note', '页脚说明')}
         ${f('posts_per_page', '每页文章数', { ph: '9' })}
@@ -445,5 +445,5 @@ export function settingsPage(
     </div>
   </div>
   <input type="hidden" id="csrf" value="${esc(csrf)}">`;
-  return shell(settings, user, '/admin/settings', '设置', 'WORKSPACE / <b>SETTINGS</b>', content);
+  return shell(settings, user, '/admin/settings', '设置', '工作台 / <b>设置</b>', content);
 }

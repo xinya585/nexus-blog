@@ -11,13 +11,13 @@
         if (!navigator.clipboard) return;
         navigator.clipboard.writeText(text).then(
           function () {
-            btn.textContent = 'copied';
+            btn.textContent = '已复制';
             setTimeout(function () {
-              btn.textContent = 'copy';
+              btn.textContent = '复制';
             }, 1400);
           },
           function () {
-            btn.textContent = 'failed';
+            btn.textContent = '复制失败';
           }
         );
       });

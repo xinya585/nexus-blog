@@ -77,10 +77,10 @@ export function layout(opts: LayoutOptions): string {
   const active = opts.active || '';
 
   const nav = [
-    ['/', 'Index'],
-    ['/tags', 'Tags'],
-    ['/about', 'About'],
-    ['/admin', 'Admin'],
+    ['/', '首页'],
+    ['/tags', '标签'],
+    ['/about', '关于'],
+    ['/admin', '后台'],
   ]
     .map(([href, label]) => `<a href="${href}"${active === href ? ' aria-current="page"' : ''}>${label}</a>`)
     .join('');
@@ -147,7 +147,7 @@ export function tagChips(tags: string | null | undefined, max = 3): string {
 export function postCard(post: PostRow): string {
   const cover = post.cover
     ? `<img class="post-cover" src="${esc(post.cover)}" alt="" loading="lazy" decoding="async">`
-    : `<div class="post-cover ph">NO SIGNAL</div>`;
+    : `<div class="post-cover ph">暂无封面</div>`;
   return `<a class="post-card" href="/post/${encodeURIComponent(post.slug)}">
     ${cover}
     <div class="post-card-body">
@@ -195,10 +195,10 @@ export function homePage(settings: Settings, url: URL, data: HomeData): string {
 
   const featuredHtml = featured
     ? `<div class="featured">
-        <div class="fc-media">${featured.cover ? `<img src="${esc(featured.cover)}" alt="" loading="eager">` : `<div class="post-cover ph" style="height:100%">FEATURED</div>`}</div>
+        <div class="fc-media">${featured.cover ? `<img src="${esc(featured.cover)}" alt="" loading="eager">` : `<div class="post-cover ph" style="height:100%">置顶</div>`}</div>
         <div class="fc-body">
-          <div><span class="badge-status">LATEST TRANSMISSION</span></div>
-          <div class="meta"><span>${formatDate(featured.published_at || featured.created_at)}</span><span>·</span><span>${featured.reading_time || 1} MIN READ</span><span>·</span><span>${featured.views} VIEWS</span></div>
+          <div><span class="badge-status">最新发布</span></div>
+          <div class="meta"><span>${formatDate(featured.published_at || featured.created_at)}</span><span>·</span><span>${featured.reading_time || 1} 分钟阅读</span><span>·</span><span>${featured.views} 次浏览</span></div>
           <h2><a href="/post/${encodeURIComponent(featured.slug)}">${esc(featured.title)}</a></h2>
           <p>${esc(featured.summary || excerptFrom(featured.content, 130))}</p>
           <div class="tags">${tagChips(featured.tags, 4)}</div>
@@ -210,7 +210,7 @@ export function homePage(settings: Settings, url: URL, data: HomeData): string {
   const content = `<main class="wrap">
   <section class="hero">
     <div>
-      <div class="kicker">SYSTEM ONLINE · EDGE RUNTIME</div>
+      <div class="kicker">系统在线 · 边缘运行</div>
       <h1>${esc(settings.site_tagline || '在边缘运行的博客内核')}<br><em>零服务器 · 全球边缘</em></h1>
       <p class="lede">${esc(settings.site_description || '')}</p>
       <div class="hero-actions">
@@ -240,13 +240,13 @@ export function homePage(settings: Settings, url: URL, data: HomeData): string {
   <section class="section" id="latest">
     <div class="section-head">
       <div>
-        <div class="kicker">LATEST</div>
+        <div class="kicker">最新</div>
         <h2>最新发布</h2>
       </div>
       <a class="more" href="/tags">按标签浏览 →</a>
     </div>
     ${featuredHtml}
-    ${rest.length ? `<div class="post-grid">${rest.map(postCard).join('')}</div>` : featured ? '' : `<div class="empty"><div class="big">NO DATA</div><p>还没有已发布的文章。</p></div>`}
+    ${rest.length ? `<div class="post-grid">${rest.map(postCard).join('')}</div>` : featured ? '' : `<div class="empty"><div class="big">暂无数据</div><p>还没有已发布的文章。</p></div>`}
     ${pager('/', data.page, data.totalPages)}
   </section>
 </main>`;
@@ -275,7 +275,7 @@ export function postPage(settings: Settings, url: URL, data: ArticleData): strin
   const { post } = data;
   const published = post.published_at || post.created_at;
   const tocHtml = data.toc.length >= 2
-    ? `<aside class="toc"><div class="toc-title">On this page</div>${data.toc
+    ? `<aside class="toc"><div class="toc-title">本页目录</div>${data.toc
         .map((t) => `<a class="l${t.level}" href="#${esc(t.id)}">${esc(t.text)}</a>`)
         .join('')}</aside>`
     : '';
@@ -285,8 +285,8 @@ export function postPage(settings: Settings, url: URL, data: ArticleData): strin
     <header class="article-head">
       <div class="meta-row">
         <span>${formatDate(published)}</span><span>·</span>
-        <span>${post.reading_time || 1} MIN READ</span><span>·</span>
-        <span>${post.views} VIEWS</span>
+        <span>${post.reading_time || 1} 分钟阅读</span><span>·</span>
+        <span>${post.views} 次浏览</span>
       </div>
       <h1>${esc(post.title)}</h1>
       ${post.summary ? `<p class="article-summary">${esc(post.summary)}</p>` : ''}
@@ -302,8 +302,8 @@ export function postPage(settings: Settings, url: URL, data: ArticleData): strin
       <a class="btn ghost sm" href="/">← 返回列表</a>
     </div>
     ${data.prev || data.next ? `<nav class="post-nav">
-      ${data.prev ? `<a href="/post/${encodeURIComponent(data.prev.slug)}"><span class="lbl">← Previous</span><span class="ttl">${esc(data.prev.title)}</span></a>` : '<span></span>'}
-      ${data.next ? `<a class="next" href="/post/${encodeURIComponent(data.next.slug)}"><span class="lbl">Next →</span><span class="ttl">${esc(data.next.title)}</span></a>` : ''}
+      ${data.prev ? `<a href="/post/${encodeURIComponent(data.prev.slug)}"><span class="lbl">← 上一篇</span><span class="ttl">${esc(data.prev.title)}</span></a>` : '<span></span>'}
+      ${data.next ? `<a class="next" href="/post/${encodeURIComponent(data.next.slug)}"><span class="lbl">下一篇 →</span><span class="ttl">${esc(data.next.title)}</span></a>` : ''}
     </nav>` : ''}
   </article>
 </main>`;
@@ -351,7 +351,7 @@ export function listPage(settings: Settings, url: URL, data: ListData): string {
   <section class="section">
     ${data.posts.length
       ? `<div class="post-grid">${data.posts.map(postCard).join('')}</div>`
-      : `<div class="empty"><div class="big">NO MATCH</div><p>${esc(data.empty || '没有找到相关内容。')}</p></div>`}
+      : `<div class="empty"><div class="big">暂无内容</div><p>${esc(data.empty || '没有找到相关内容。')}</p></div>`}
     ${pager(data.base, data.page, data.totalPages)}
   </section>
 </main>`;
@@ -369,7 +369,7 @@ export function tagsPage(settings: Settings, url: URL, tags: { name: string; slu
   const origin = originOf(settings, url);
   const content = `<main class="wrap">
   <div class="page-head">
-    <div class="kicker">INDEX / TAGS</div>
+    <div class="kicker">索引 / 标签</div>
     <h1>标签索引</h1>
     <p>共 ${tags.length} 个标签，按文章数量排序。</p>
     <div class="tag-cloud">
@@ -398,7 +398,7 @@ export function aboutPage(settings: Settings, url: URL): string {
 
   const content = `<main class="wrap">
   <div class="page-head">
-    <div class="kicker">ABOUT / OPERATOR</div>
+    <div class="kicker">关于 / 作者</div>
     <h1>${esc(settings.author_name || 'About')}</h1>
     ${settings.author_bio ? `<p>${esc(settings.author_bio)}</p>` : ''}
     <div class="tag-cloud">${social}</div>
@@ -415,7 +415,7 @@ export function notFoundPage(settings: Settings, url: URL): string {
   const content = `<main class="wrap">
   <section class="section" style="min-height:56vh;display:grid;place-items:center;text-align:center">
     <div>
-      <div class="kicker" style="justify-content:center">SIGNAL LOST</div>
+      <div class="kicker" style="justify-content:center">页面不存在</div>
       <h1 style="font-size:clamp(54px,10vw,110px);margin:14px 0 6px;letter-spacing:-4px">404</h1>
       <p class="dim" style="margin:0 0 22px">这条路径没有对应的内容。</p>
       <a class="btn primary" href="/">返回首页</a>

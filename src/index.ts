@@ -129,7 +129,7 @@ router.get('/tag/:name', async (ctx) => {
   return html(
     listPage(settings, url, {
       title: `#${name}`,
-      kicker: 'TOPIC',
+      kicker: '主题',
       description: `标记为「${name}」的全部文章。`,
       posts: results || [],
       page,
@@ -148,7 +148,7 @@ router.get('/search', async (ctx) => {
     return html(
       listPage(settings, url, {
         title: '搜索',
-        kicker: 'SEARCH',
+        kicker: '搜索',
         description: '输入关键词，检索标题与正文。',
         posts: [],
         page: 1,
@@ -175,7 +175,7 @@ router.get('/search', async (ctx) => {
   return html(
     listPage(settings, url, {
       title: `搜索 “${q}”`,
-      kicker: 'SEARCH RESULT',
+      kicker: '搜索结果',
       description: `共 ${Number(totalRow?.n || 0)} 条匹配结果。`,
       posts: results || [],
       page,

@@ -88,7 +88,7 @@ function codeBlock(token: Tokens.Code): string {
   } else {
     body = esc(token.text);
   }
-  return `<pre><button class="code-copy" type="button" aria-label="复制代码">copy</button><code class="${cls}">${body}</code></pre>`;
+  return `<pre><button class="code-copy" type="button" aria-label="复制代码">复制</button><code class="${cls}">${body}</code></pre>`;
 }
 
 const md = new Marked({

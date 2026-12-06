@@ -66,7 +66,7 @@ function pickMedia(onPick: (item: MediaItem) => void): void {
   box.style.cssText = 'width:min(880px,100%);max-height:80vh;display:flex;flex-direction:column;overflow:hidden';
   box.innerHTML = `
     <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--line)">
-      <strong style="font-family:var(--mono);font-size:11px;letter-spacing:1.4px">MEDIA LIBRARY</strong>
+      <strong style="font-family:var(--mono);font-size:11px;letter-spacing:1.4px">媒体库</strong>
       <button type="button" class="btn ghost sm" data-close>关闭</button>
     </div>
     <div data-body style="padding:14px;overflow:auto"></div>`;
@@ -80,12 +80,12 @@ function pickMedia(onPick: (item: MediaItem) => void): void {
   box.querySelector('[data-close]')!.addEventListener('click', close);
 
   const body = box.querySelector('[data-body]') as HTMLElement;
-  body.innerHTML = '<div class="empty" style="padding:30px"><div class="big">LOADING</div></div>';
+  body.innerHTML = '<div class="empty" style="padding:30px"><div class="big">加载中</div></div>';
 
   api<{ items: MediaItem[] }>('/api/admin/media')
     .then(({ items }) => {
       if (!items.length) {
-        body.innerHTML = '<div class="empty" style="padding:30px"><div class="big">EMPTY</div><p>先去媒体库上传文件。</p></div>';
+        body.innerHTML = '<div class="empty" style="padding:30px"><div class="big">暂无文件</div><p>先去媒体库上传文件。</p></div>';
         return;
       }
       body.innerHTML = `<div class="media-grid">${items
@@ -111,7 +111,7 @@ function pickMedia(onPick: (item: MediaItem) => void): void {
       });
     })
     .catch((err: Error) => {
-      body.innerHTML = `<div class="empty" style="padding:30px"><div class="big">ERROR</div><p>${err.message}</p></div>`;
+      body.innerHTML = `<div class="empty" style="padding:30px"><div class="big">出错了</div><p>${err.message}</p></div>`;
     });
 }
 
