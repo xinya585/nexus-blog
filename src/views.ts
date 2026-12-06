@@ -103,7 +103,7 @@ ${canonical ? `<meta property="og:url" content="${esc(canonical)}">` : ''}
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="alternate" type="application/rss+xml" title="${esc(siteTitle)}" href="/rss.xml">
-<link rel="stylesheet" href="/assets/site.css?v=3">
+<link rel="stylesheet" href="/assets/site.css?v=5">
 ${opts.head || ''}
 </head>
 <body class="${esc(opts.bodyClass || '')}">
@@ -303,7 +303,7 @@ export function postPage(settings: Settings, url: URL, data: ArticleData): strin
       ${tocHtml}
     </div>
     <div class="article-foot">
-      <div class="meta-row mono" style="font-size:11px;color:var(--dim-2)">最后更新 ${formatDate(post.updated_at, true)}</div>
+      <div class="meta-row" style="color:var(--dim-2)">最后更新 ${formatDate(post.updated_at, true)}</div>
       <a class="btn ghost sm" href="/">← 返回列表</a>
     </div>
     ${data.prev || data.next ? `<nav class="post-nav">
