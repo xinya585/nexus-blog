@@ -41,7 +41,7 @@ function shell(
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#04060c">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/site.css?v=11">
+<link rel="stylesheet" href="/assets/site.css?v=12">
 <script src="/theme.js?v=2"></script>
 ${head}
 </head>
@@ -122,7 +122,7 @@ export function loginPage(settings: Settings, opts: { csrf: string; error?: stri
 <title>${opts.needsSetup ? '初始化' : '登录'} · ${esc(settings.site_title)}</title>
 <meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#04060c">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/assets/site.css?v=11">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/assets/site.css?v=12">
 <script src="/theme.js?v=2"></script>
 </head><body>${body}</body></html>`;
 }
@@ -490,27 +490,37 @@ export function settingsPage(
       </section>
     </div>
 
-    <div>
-      <section class="panel panel-pad" style="margin-bottom:16px;position:sticky;top:20px">
+    <aside class="settings-aside">
+      <section class="panel panel-pad">
         <div class="panel-head"><h2>保存</h2></div>
         <p class="dim" style="font-size:12.5px;margin-top:0">修改后点击保存，立即生效。</p>
         <button class="btn primary block" type="button" id="btn-save-settings">保存设置</button>
-        <hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
-        <div class="panel-head" style="margin-bottom:10px"><h2>修改密码</h2></div>
+      </section>
+
+      <section class="panel panel-pad">
+        <div class="panel-head"><h2>账号与密码</h2></div>
+        <div class="field">
+          <label for="acct-name">登录用户名</label>
+          <input class="input" id="acct-name" value="${esc(user.email)}" autocomplete="username" spellcheck="false">
+          <span class="hint">用于登录后台，3–32 位字母、数字、点、下划线或短横线。修改需填写下方当前密码。</span>
+        </div>
+        <button class="btn ghost block" type="button" id="btn-save-username" style="margin-bottom:18px">保存用户名</button>
+        <hr style="border:0;border-top:1px solid var(--line);margin:0 0 18px">
         <div class="field"><label for="pw-old">当前密码</label><input class="input" type="password" id="pw-old" autocomplete="current-password"></div>
         <div class="field"><label for="pw-new">新密码</label><input class="input" type="password" id="pw-new" autocomplete="new-password"></div>
         <button class="btn ghost block" type="button" id="btn-change-pw">更新密码</button>
       </section>
+
       <section class="panel panel-pad">
         <div class="panel-head"><h2>运行信息</h2></div>
         <div class="mono" style="font-size:11.5px;color:var(--dim-2);line-height:2">
           engine · workerd<br>
           storage · d1 + r2<br>
           version · 0.1.0<br>
-          login · ${esc(user.email)}
+          login · <span id="run-login">${esc(user.email)}</span>
         </div>
       </section>
-    </div>
+    </aside>
   </div>
   <input type="hidden" id="csrf" value="${esc(csrf)}">`;
   return shell(settings, user, '/admin/settings', '设置', '工作台 / <b>设置</b>', content);

@@ -544,6 +544,24 @@ export function registerAdmin(r: Router): void {
     return json({ ok: true, updated: stmts.length });
   });
 
+  r.post('/api/admin/account', async (ctx) => {
+    const user = requireUser(ctx);
+    if (!user) return unauthorized();
+    if (!A.checkCsrf(ctx.req, ctx.req.headers.get('x-csrf'))) return json({ ok: false, error: 'csrf' }, 403);
+    const body = await readJson<{ current?: string; username?: string }>(ctx.req);
+    if (!body) return bad('invalid json');
+    const username = (body.username || '').trim();
+    if (!/^[A-Za-z0-9._-]{3,32}$/.test(username)) return bad('用户名需 3–32 位，仅限字母、数字、点、下划线或短横线');
+    if (username.toLowerCase() === user.email.toLowerCase()) return json({ ok: true, unchanged: true });
+    const row = await ctx.env.DB.prepare('SELECT password FROM users WHERE id = ?').bind(user.id).first<{ password: string }>();
+    if (!row) return bad('not found', 404);
+    if (!(await A.verifyPassword(body.current || '', row.password))) return bad('当前密码不正确', 400);
+    const taken = await ctx.env.DB.prepare('SELECT id FROM users WHERE lower(email) = lower(?) AND id != ?').bind(username, user.id).first<{ id: number }>();
+    if (taken) return bad('该用户名已被占用', 409);
+    await ctx.env.DB.prepare('UPDATE users SET email = ? WHERE id = ?').bind(username, user.id).run();
+    return json({ ok: true, username });
+  });
+
   r.post('/api/admin/password', async (ctx) => {
     const user = requireUser(ctx);
     if (!user) return unauthorized();

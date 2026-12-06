@@ -483,6 +483,31 @@ function mountSettings(): void {
     });
   }
 
+  document.getElementById('btn-save-username')?.addEventListener('click', async () => {
+    const nameEl = document.getElementById('acct-name') as HTMLInputElement | null;
+    const pwEl = document.getElementById('pw-old') as HTMLInputElement | null;
+    if (!nameEl) return;
+    const username = nameEl.value.trim();
+    if (!pwEl || !pwEl.value) {
+      toast('请先填写下方的当前密码', 'err');
+      pwEl?.focus();
+      return;
+    }
+    try {
+      await api('/api/admin/account', {
+        method: 'POST',
+        body: JSON.stringify({ current: pwEl.value, username }),
+      });
+      nameEl.value = username;
+      const run = document.getElementById('run-login');
+      if (run) run.textContent = username;
+      pwEl.value = '';
+      toast('用户名已更新，下次请用 ' + username + ' 登录');
+    } catch (err) {
+      toast((err as Error).message, 'err');
+    }
+  });
+
   document.getElementById('btn-change-pw')?.addEventListener('click', async () => {
     const oldEl = document.getElementById('pw-old') as HTMLInputElement;
     const nextEl = document.getElementById('pw-new') as HTMLInputElement;

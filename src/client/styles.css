@@ -779,3 +779,9 @@ svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-widt
 }
 .avatar-ops { display: flex; flex-direction: column; gap: 6px; }
 :root[data-theme="light"] .avatar-preview { background: #fff; }
+
+/* ---------- 设置页右侧栏 ---------- */
+.settings-aside { align-self: start; display: grid; gap: 16px; position: sticky; top: 20px; max-height: calc(100vh - 40px); overflow-y: auto; }
+@media (max-width: 980px) {
+  .settings-aside { position: static; top: auto; max-height: none; overflow: visible; }
+}
