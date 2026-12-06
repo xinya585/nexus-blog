@@ -1,0 +1,32 @@
+{
+  "name": "nexus-blog",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A self-hosted, edge-native blog engine on Cloudflare Workers + D1 + R2.",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "npm run build && wrangler dev",
+    "deploy": "npm run build && wrangler deploy",
+    "typecheck": "tsc --noEmit",
+    "db:local": "wrangler d1 execute nexus-db --local --file=./migrations/0001_init.sql",
+    "db:remote": "wrangler d1 execute nexus-db --remote --file=./migrations/0001_init.sql"
+  },
+  "dependencies": {
+    "highlight.js": "^11.11.1",
+    "marked": "^16.4.1"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261201.1",
+    "@codemirror/commands": "^6.8.1",
+    "@codemirror/lang-markdown": "^6.3.4",
+    "@codemirror/language": "^6.11.3",
+    "@codemirror/language-data": "^6.5.1",
+    "@codemirror/state": "^6.5.2",
+    "@codemirror/view": "^6.38.6",
+    "codemirror": "^6.0.2",
+    "esbuild": "^0.25.12",
+    "typescript": "^5.9.3",
+    "wrangler": "^4.50.0"
+  }
+}

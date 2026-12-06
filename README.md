@@ -1,0 +1,127 @@
+# NEXUS
+
+一个从零写起的、可直接部署在 **Cloudflare Workers** 上的博客引擎。
+前台服务端渲染（SSR，SEO 友好），后台自带 Markdown + 代码高亮编辑器、图片/视频上传、
+媒体库、站点设置与密码管理。零框架、零外部服务，只有 Workers + D1 + R2。
+
+**在线演示**：<https://nexus-blog.scyink.workers.dev>
+
+![首页](docs/screenshots/home.png)
+
+<details>
+<summary>更多截图</summary>
+
+![文章页](docs/screenshots/article.png)
+![编辑器](docs/screenshots/editor.png)
+
+</details>
+
+
+```
+Workers ── 路由 / SSR / 鉴权
+   ├── D1  文章、标签、用户、会话、设置、访问计数
+   ├── R2  图片与视频（/media/<key>，支持 Range）
+   └── ASSETS  静态资源（CSS / JS / favicon）
+```
+
+## 特性
+
+**前台**
+
+- 深色科技风设计系统（青→紫渐变、终端卡、HUD 角标、扫描线），完全响应式
+- 首页：Hero 指标、置顶文章、卡片流、分页
+- 文章页：自动目录（TOC）、阅读时长、代码高亮 + 一键复制、视频自动 `<video>`、上一篇/下一篇、JSON-LD
+- 标签索引 / 标签页 / 搜索 / 关于页 / 404
+- `/rss.xml`、`/sitemap.xml`、`/robots.txt`
+
+**后台 `/admin`**
+
+- 首次访问走 setup 向导创建唯一所有者账号（不预置任何默认密码）
+- 仪表盘：文章/浏览/标签/媒体统计 + 最近文章与最近上传
+- 文章列表：搜索、状态筛选、分页
+- 编辑器：CodeMirror 6、Markdown 实时预览（服务端渲染，样式与前台一致）、
+  图片/视频上传即插入、媒体库选封面、标签快捷添加、草稿/发布、`Ctrl/Cmd+S` 保存、删除
+- 媒体库：拖拽上传、复制直链、删除（同时删 R2 对象）
+- 设置：站点信息、作者与社交链接、关于页 Markdown、每页文章数、修改密码
+
+**安全**
+
+- 密码 **PBKDF2-SHA256 + 随机盐**，迭代次数写入哈希串，支持后续无痛升级
+- 会话令牌 32 字节随机，库中只存 SHA-256，HttpOnly + Secure + SameSite=Lax，7 天过期
+- 双提交 CSRF（`nx_csrf` Cookie + `x-csrf` 头 / 表单字段）
+- 登录失败限流：同 IP 15 分钟 8 次
+- 全站 CSP、`X-Frame-Options: DENY`、`nosniff`、Referrer-Policy
+- Markdown 中的原始 HTML 一律转义（不执行），链接协议白名单（http/https/mailto/tel/相对路径）
+- 上传类型白名单（image/*、video/*）+ 80 MB 上限
+
+> 关于 PBKDF2 迭代次数：Workers 免费版每请求 CPU 时间约 10 ms，因此默认 **12,000 轮**（≈8 ms）。
+> 在付费计划上设置 `KDF_ITERATIONS`（如 `210000`）即可，用户下次登录时哈希会自动升级。
+
+## 快速开始
+
+```bash
+npm install
+
+# 1) 创建 Cloudflare 资源
+npx wrangler d1 create nexus-db      # 把返回的 database_id 填进 wrangler.jsonc
+npx wrangler r2 bucket create nexus-media
+
+# 2) 初始化本地库 + 构建 + 本地跑
+npx wrangler d1 execute nexus-db --local --file=./migrations/0001_init.sql
+npm run build
+npx wrangler dev            # http://localhost:8787
+```
+
+打开 `/admin`，按向导创建管理员，然后开始写。
+
+## 部署
+
+```bash
+npx wrangler d1 execute nexus-db --remote --file=./migrations/0001_init.sql
+npm run deploy              # 自动先 build
+```
+
+部署完成后访问 `https://<worker>.<account>.workers.dev/admin` 创建管理员。
+想绑自定义域，在 `wrangler.jsonc` 里加：
+
+```jsonc
+"routes": [{ "pattern": "blog.example.com", "custom_domain": true }]
+```
+
+## 目录结构
+
+```
+src/
+  index.ts        入口：前台路由、静态资源、/media 读取、错误兜底
+  admin.ts        后台页面路由 + JSON API + 上传
+  admin-views.ts  后台 SSR 模板（仪表盘/列表/编辑器/媒体/设置）
+  views.ts        前台 SSR 模板（首页/文章/列表/标签/关于/404/RSS/sitemap）
+  auth.ts         PBKDF2、会话、CSRF、登录限流
+  markdown.ts     marked + highlight.js 渲染管线
+  router.ts       极简路由（:param 与 *）
+  util.ts         转义、Cookie、日期、slug 等
+  client/
+    styles.css    设计系统（约 900 行）
+    admin.ts      CodeMirror 编辑器与后台交互（esbuild 打包）
+migrations/       D1 结构
+public/           静态资源（构建产物在 public/assets）
+scripts/build.mjs esbuild 打包脚本
+```
+
+## 配置项
+
+| 位置 | 键 | 说明 |
+| --- | --- | --- |
+| `wrangler.jsonc` `vars` | `KDF_ITERATIONS` | PBKDF2 迭代次数，默认 12000 |
+| `wrangler.jsonc` `vars` | `SITE_URL` | 可选，固定站点源，用于 RSS/sitemap |
+| 后台「设置」 | `site_title` 等 | 站点名称、描述、作者、社交链接、关于页 |
+
+## 数据模型
+
+`users` `sessions` `posts` `post_tags` `media` `settings` `login_attempts`，
+见 `migrations/0001_init.sql`。文章正文存 Markdown，标签同时冗余在 `posts.tags`（展示用）
+与 `post_tags`（查询用）。
+
+## License
+
+MIT

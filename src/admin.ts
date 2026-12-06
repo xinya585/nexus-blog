@@ -1,0 +1,543 @@
+import type { Router, Ctx } from './router';
+import type { Env, PostRow, MediaRow } from './env';
+import * as A from './auth';
+import { DEFAULT_SETTINGS, loadSettings, type Settings } from './views';
+import * as V from './admin-views';
+import { renderMarkdown, excerptFrom, readingTime } from './markdown';
+import {
+  bytes as fmtBytes,
+  clamp,
+  esc,
+  html,
+  json,
+  parsePagination,
+  redirect,
+  slugify,
+  truncate,
+} from './util';
+
+/* --------------------------------------------------------------- guards */
+
+function requireUser(ctx: Ctx): { id: number; email: string; name: string; role: string } | null {
+  return ctx.user || null;
+}
+
+function unauthorized(): Response {
+  return json({ ok: false, error: 'unauthorized' }, 401);
+}
+
+function bad(message: string, status = 400): Response {
+  return json({ ok: false, error: message }, status);
+}
+
+async function apiGuard(ctx: Ctx): Promise<Response | null> {
+  if (!requireUser(ctx)) return unauthorized();
+  const token = ctx.req.headers.get('x-csrf');
+  if (!A.checkCsrf(ctx.req, token)) return json({ ok: false, error: 'csrf' }, 403);
+  return null;
+}
+
+/* ---------------------------------------------------------------- helpers */
+
+async function readJson<T>(req: Request): Promise<T | null> {
+  try {
+    return (await req.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
+async function readForm(req: Request): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  try {
+    const fd = await req.formData();
+    fd.forEach((v, k) => {
+      if (typeof v === 'string') out[k] = v;
+    });
+  } catch {
+    /* ignore */
+  }
+  return out;
+}
+
+function withCookie(res: Response, cookie?: string): Response {
+  if (!cookie) return res;
+  const r = new Response(res.body, res);
+  r.headers.append('set-cookie', cookie);
+  return r;
+}
+
+function uniqueSlugPart(): string {
+  return Math.random().toString(36).slice(2, 7);
+}
+
+async function ensureSlug(env: Env, raw: string, title: string, ignoreId: number | null): Promise<string> {
+  const base = slugify(raw || title) || `post-${uniqueSlugPart()}`;
+  let candidate = base;
+  for (let i = 0; i < 30; i++) {
+    const row = await env.DB.prepare('SELECT id FROM posts WHERE slug = ?').bind(candidate).first<{ id: number }>();
+    if (!row || row.id === ignoreId) return candidate;
+    candidate = `${base}-${i + 2}`;
+  }
+  return `${base}-${uniqueSlugPart()}`;
+}
+
+function normTags(input: unknown): string[] {
+  if (Array.isArray(input)) {
+    return [...new Set(input.map((t) => String(t).trim()).filter(Boolean))].slice(0, 12);
+  }
+  if (typeof input === 'string') {
+    return [...new Set(input.split(/[,，]/).map((t) => t.trim()).filter(Boolean))].slice(0, 12);
+  }
+  return [];
+}
+
+async function syncTags(env: Env, postId: number, tags: string[]): Promise<void> {
+  await env.DB.prepare('DELETE FROM post_tags WHERE post_id = ?').bind(postId).run();
+  for (const tag of tags) {
+    await env.DB.prepare('INSERT OR IGNORE INTO post_tags (post_id, tag) VALUES (?, ?)').bind(postId, tag).run();
+  }
+}
+
+async function getPost(env: Env, id: number): Promise<PostRow | null> {
+  return env.DB.prepare('SELECT * FROM posts WHERE id = ?').bind(id).first<PostRow>();
+}
+
+async function allTags(env: Env, limit = 100): Promise<{ name: string; count: number }[]> {
+  const { results } = await env.DB.prepare(
+    `SELECT t.tag AS name, COUNT(*) AS count
+       FROM post_tags t JOIN posts p ON p.id = t.post_id
+      WHERE p.status = 'published'
+      GROUP BY t.tag ORDER BY count DESC, t.tag ASC LIMIT ?`,
+  )
+    .bind(limit)
+    .all<{ name: string; count: number }>();
+  return results || [];
+}
+
+const MIME_EXT: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/gif': 'gif',
+  'image/webp': 'webp',
+  'image/avif': 'avif',
+  'image/svg+xml': 'svg',
+  'video/mp4': 'mp4',
+  'video/webm': 'webm',
+  'video/quicktime': 'mov',
+  'video/x-m4v': 'm4v',
+  'video/ogg': 'ogv',
+};
+
+const MAX_UPLOAD = 80 * 1024 * 1024;
+
+/* ----------------------------------------------------------------- routes */
+
+export function registerAdmin(r: Router): void {
+  /* ---------- auth pages ---------- */
+
+  r.get('/admin/login', async (ctx) => {
+    const user = await A.currentUser(ctx.env, ctx.req);
+    if (user) return redirect('/admin');
+    const settings = await loadSettings(ctx.env);
+    const needsSetup = (await A.countUsers(ctx.env)) === 0;
+    const csrf = A.issueCsrf(ctx.req);
+    const error = ctx.url.searchParams.get('error') || undefined;
+    return withCookie(html(V.loginPage(settings, { csrf: csrf.token, error, needsSetup })), csrf.cookie);
+  });
+
+  r.post('/admin/login', async (ctx) => {
+    const form = await readForm(ctx.req);
+    if (!A.checkCsrf(ctx.req, form.csrf || null)) {
+      return redirect('/admin/login?error=' + encodeURIComponent('会话已过期，请重试。'));
+    }
+    const ip = A.clientIp(ctx.req);
+    if (await A.loginBlocked(ctx.env, ip)) {
+      return redirect('/admin/login?error=' + encodeURIComponent('尝试次数过多，请 15 分钟后再试。'));
+    }
+    const email = (form.email || '').trim();
+    const password = form.password || '';
+    const user = await A.findUserByEmail(ctx.env, email);
+    const ok = user ? await A.verifyPassword(password, user.password) : false;
+    if (!ok || !user) {
+      await A.recordLoginAttempt(ctx.env, ip);
+      return redirect('/admin/login?error=' + encodeURIComponent('邮箱或密码不正确。'));
+    }
+    await A.clearLoginAttempts(ctx.env, ip);
+    if (A.storedIterations(user.password) < A.targetIterations(ctx.env)) {
+      const upgraded = await A.hashPassword(password, A.targetIterations(ctx.env));
+      await ctx.env.DB.prepare('UPDATE users SET password = ? WHERE id = ?').bind(upgraded, user.id).run();
+    }
+    const session = await A.createSession(ctx.env, user.id);
+    const csrf = A.issueCsrf(ctx.req);
+    const res = redirect('/admin', 303);
+    res.headers.append('set-cookie', A.sessionCookie(session.token));
+    if (csrf.cookie) res.headers.append('set-cookie', csrf.cookie);
+    return res;
+  });
+
+  r.post('/admin/setup', async (ctx) => {
+    const form = await readForm(ctx.req);
+    if ((await A.countUsers(ctx.env)) > 0) return redirect('/admin/login');
+    if (!A.checkCsrf(ctx.req, form.csrf || null)) {
+      return redirect('/admin/login?error=' + encodeURIComponent('会话已过期，请重试。'));
+    }
+    const email = (form.email || '').trim();
+    const password = form.password || '';
+    const name = (form.name || '').trim() || 'Owner';
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+      return redirect('/admin/login?error=' + encodeURIComponent('邮箱格式不正确。'));
+    }
+    if (password.length < 8) {
+      return redirect('/admin/login?error=' + encodeURIComponent('密码至少 8 位。'));
+    }
+    const id = await A.createOwner(ctx.env, email, name, password);
+    const session = await A.createSession(ctx.env, id);
+    const res = redirect('/admin', 303);
+    res.headers.append('set-cookie', A.sessionCookie(session.token));
+    return res;
+  });
+
+  r.post('/admin/logout', async (ctx) => {
+    await A.destroySession(ctx.env, ctx.req);
+    const res = redirect('/admin/login', 303);
+    res.headers.append('set-cookie', A.clearSessionCookie());
+    return res;
+  });
+
+  /* ---------- admin pages ---------- */
+
+  r.get('/admin', async (ctx) => {
+    if (!ctx.user) return redirect('/admin/login');
+    const env = ctx.env;
+    const settings = await loadSettings(env);
+    const stats = await env.DB.prepare(
+      `SELECT COUNT(*) AS total,
+              SUM(CASE WHEN status='published' THEN 1 ELSE 0 END) AS published,
+              SUM(CASE WHEN status='draft' THEN 1 ELSE 0 END) AS drafts,
+              COALESCE(SUM(views),0) AS views
+         FROM posts`,
+    ).first<{ total: number; published: number; drafts: number; views: number }>();
+    const tagCount = await env.DB.prepare('SELECT COUNT(DISTINCT tag) AS n FROM post_tags').first<{ n: number }>();
+    const mediaAgg = await env.DB.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(size),0) AS bytes FROM media').first<{
+      n: number;
+      bytes: number;
+    }>();
+    const recent = await env.DB.prepare('SELECT * FROM posts ORDER BY updated_at DESC LIMIT 6').all<PostRow>();
+    const latestMedia = await env.DB.prepare('SELECT * FROM media ORDER BY id DESC LIMIT 4').all<MediaRow>();
+
+    const page = V.dashboardPage(
+      settings,
+      ctx.user,
+      {
+        total: Number(stats?.total || 0),
+        published: Number(stats?.published || 0),
+        drafts: Number(stats?.drafts || 0),
+        views: Number(stats?.views || 0),
+        mediaCount: Number(mediaAgg?.n || 0),
+        mediaBytes: Number(mediaAgg?.bytes || 0),
+        tags: Number(tagCount?.n || 0),
+      },
+      recent.results || [],
+      latestMedia.results || [],
+    );
+    const csrf = A.issueCsrf(ctx.req);
+    return withCookie(html(page), csrf.cookie);
+  });
+
+  r.get('/admin/posts', async (ctx) => {
+    if (!ctx.user) return redirect('/admin/login');
+    const env = ctx.env;
+    const settings = await loadSettings(env);
+    const q = (ctx.url.searchParams.get('q') || '').trim();
+    const status = ctx.url.searchParams.get('status') || '';
+    const { page, size, offset } = parsePagination(ctx.url, 20, 50);
+
+    const where: string[] = [];
+    const binds: unknown[] = [];
+    if (q) {
+      where.push('(title LIKE ? OR content LIKE ?)');
+      binds.push(`%${q}%`, `%${q}%`);
+    }
+    if (status === 'published' || status === 'draft') {
+      where.push('status = ?');
+      binds.push(status);
+    }
+    const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    const totalRow = await env.DB.prepare(`SELECT COUNT(*) AS n FROM posts ${whereSql}`)
+      .bind(...binds)
+      .first<{ n: number }>();
+    const total = Number(totalRow?.n || 0);
+    const rows = await env.DB.prepare(`SELECT * FROM posts ${whereSql} ORDER BY updated_at DESC LIMIT ? OFFSET ?`)
+      .bind(...binds, size, offset)
+      .all<PostRow>();
+
+    const pageHtml = V.postsPage(settings, ctx.user, rows.results || [], {
+      q,
+      status,
+      page,
+      totalPages: Math.max(1, Math.ceil(total / size)),
+    });
+    const csrf = A.issueCsrf(ctx.req);
+    return withCookie(html(pageHtml), csrf.cookie);
+  });
+
+  r.get('/admin/posts/new', async (ctx) => {
+    if (!ctx.user) return redirect('/admin/login');
+    const settings = await loadSettings(ctx.env);
+    const tags = await allTags(ctx.env, 40);
+    const page = V.editorPage(settings, ctx.user, null, tags);
+    const csrf = A.issueCsrf(ctx.req);
+    return withCookie(html(page), csrf.cookie);
+  });
+
+  r.get('/admin/posts/:id', async (ctx) => {
+    if (!ctx.user) return redirect('/admin/login');
+    const id = Number(ctx.params.id);
+    const post = Number.isFinite(id) ? await getPost(ctx.env, id) : null;
+    if (!post) return redirect('/admin/posts');
+    const settings = await loadSettings(ctx.env);
+    const tags = await allTags(ctx.env, 40);
+    const page = V.editorPage(settings, ctx.user, post, tags);
+    const csrf = A.issueCsrf(ctx.req);
+    return withCookie(html(page), csrf.cookie);
+  });
+
+  r.get('/admin/media', async (ctx) => {
+    if (!ctx.user) return redirect('/admin/login');
+    const env = ctx.env;
+    const settings = await loadSettings(env);
+    const media = await env.DB.prepare('SELECT * FROM media ORDER BY id DESC LIMIT 120').all<MediaRow>();
+    const agg = await env.DB.prepare('SELECT COALESCE(SUM(size),0) AS bytes FROM media').first<{ bytes: number }>();
+    const page = V.mediaPage(settings, ctx.user, media.results || [], Number(agg?.bytes || 0));
+    const csrf = A.issueCsrf(ctx.req);
+    return withCookie(html(page), csrf.cookie);
+  });
+
+  r.get('/admin/settings', async (ctx) => {
+    if (!ctx.user) return redirect('/admin/login');
+    const settings = await loadSettings(ctx.env);
+    const csrf = A.issueCsrf(ctx.req);
+    return withCookie(html(V.settingsPage(settings, ctx.user, csrf.token)), csrf.cookie);
+  });
+
+  /* ---------- JSON API ---------- */
+
+  r.post('/api/admin/preview', async (ctx) => {
+    const blocked = await apiGuard(ctx);
+    if (blocked) return blocked;
+    const body = await readJson<{ markdown?: string }>(ctx.req);
+    const rendered = renderMarkdown(body?.markdown || '');
+    return json({ ok: true, html: rendered.html, toc: rendered.toc, readingTime: rendered.readingTime });
+  });
+
+  r.post('/api/admin/posts', async (ctx) => {
+    const blocked = await apiGuard(ctx);
+    if (blocked) return blocked;
+    const body = await readJson<Record<string, unknown>>(ctx.req);
+    if (!body) return bad('invalid json');
+    const title = String(body.title || '').trim();
+    const content = String(body.content || '');
+    if (!title) return bad('标题不能为空');
+    const status = body.status === 'published' ? 'published' : 'draft';
+    const slug = await ensureSlug(ctx.env, String(body.slug || ''), title, null);
+    const summary = String(body.summary || '').trim() || excerptFrom(content, 140);
+    const cover = String(body.cover || '').trim() || null;
+    const tags = normTags(body.tags);
+    const featured = body.featured ? 1 : 0;
+
+    const res = await ctx.env.DB.prepare(
+      `INSERT INTO posts (slug, title, summary, content, cover, status, featured, tags, views, reading_time, published_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, datetime('now'), datetime('now'))`,
+    )
+      .bind(
+        slug,
+        title,
+        summary,
+        content,
+        cover,
+        status,
+        featured,
+        tags.join(','),
+        readingTime(content),
+        status === 'published' ? new Date().toISOString() : null,
+      )
+      .run();
+    const id = Number(res.meta.last_row_id);
+    await syncTags(ctx.env, id, tags);
+    return json({ ok: true, id, slug });
+  });
+
+  r.put('/api/admin/posts/:id', async (ctx) => {
+    const blocked = await apiGuard(ctx);
+    if (blocked) return blocked;
+    const id = Number(ctx.params.id);
+    const existing = Number.isFinite(id) ? await getPost(ctx.env, id) : null;
+    if (!existing) return bad('not found', 404);
+    const body = await readJson<Record<string, unknown>>(ctx.req);
+    if (!body) return bad('invalid json');
+    const title = String(body.title || '').trim();
+    const content = String(body.content || '');
+    if (!title) return bad('标题不能为空');
+    const status = body.status === 'published' ? 'published' : 'draft';
+    const slug = await ensureSlug(ctx.env, String(body.slug || ''), title, id);
+    const summary = String(body.summary || '').trim() || excerptFrom(content, 140);
+    const cover = String(body.cover || '').trim() || null;
+    const tags = normTags(body.tags);
+    const featured = body.featured ? 1 : 0;
+    const publishedAt = status === 'published' ? existing.published_at || new Date().toISOString() : null;
+
+    await ctx.env.DB.prepare(
+      `UPDATE posts SET slug=?, title=?, summary=?, content=?, cover=?, status=?, featured=?, tags=?,
+         reading_time=?, published_at=?, updated_at=datetime('now') WHERE id=?`,
+    )
+      .bind(
+        slug,
+        title,
+        summary,
+        content,
+        cover,
+        status,
+        featured,
+        tags.join(','),
+        readingTime(content),
+        publishedAt,
+        id,
+      )
+      .run();
+    await syncTags(ctx.env, id, tags);
+    return json({ ok: true, id, slug });
+  });
+
+  r.delete('/api/admin/posts/:id', async (ctx) => {
+    const blocked = await apiGuard(ctx);
+    if (blocked) return blocked;
+    const id = Number(ctx.params.id);
+    if (!Number.isFinite(id)) return bad('bad id');
+    await ctx.env.DB.prepare('DELETE FROM post_tags WHERE post_id = ?').bind(id).run();
+    await ctx.env.DB.prepare('DELETE FROM posts WHERE id = ?').bind(id).run();
+    return json({ ok: true });
+  });
+
+  r.post('/api/admin/upload', async (ctx) => {
+    if (!ctx.user) return unauthorized();
+    const csrf = ctx.req.headers.get('x-csrf');
+    if (!A.checkCsrf(ctx.req, csrf)) return json({ ok: false, error: 'csrf' }, 403);
+
+    const declared = Number(ctx.req.headers.get('content-length') || 0);
+    if (declared > MAX_UPLOAD + 1024 * 64) return bad('文件太大（上限 80 MB）', 413);
+
+    let file: File | null = null;
+    try {
+      const fd = await ctx.req.formData();
+      const value = fd.get('file');
+      if (value && typeof value === 'object' && 'arrayBuffer' in value) file = value as File;
+    } catch {
+      return bad('invalid multipart');
+    }
+    if (!file) return bad('没有收到文件');
+    const mime = (file.type || '').toLowerCase();
+    const ext = MIME_EXT[mime] || (file.name.split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (!mime.startsWith('image/') && !mime.startsWith('video/')) return bad('只支持图片与视频');
+    if (file.size > MAX_UPLOAD) return bad('文件太大（上限 80 MB）', 413);
+
+    const now = new Date();
+    const key = `${now.getUTCFullYear()}/${String(now.getUTCMonth() + 1).padStart(2, '0')}/${crypto.randomUUID()}.${ext || 'bin'}`;
+    await ctx.env.MEDIA.put(key, file.stream(), {
+      httpMetadata: { contentType: mime || 'application/octet-stream' },
+      customMetadata: { filename: file.name.slice(0, 120) },
+    });
+    const res = await ctx.env.DB.prepare(
+      'INSERT INTO media (key, filename, mime, size, created_at) VALUES (?, ?, ?, ?, datetime(\'now\'))',
+    )
+      .bind(key, file.name.slice(0, 160) || key.split('/').pop(), mime, file.size)
+      .run();
+
+    return json({
+      ok: true,
+      id: Number(res.meta.last_row_id),
+      key,
+      url: `/media/${key}`,
+      mime,
+      size: file.size,
+      humanSize: fmtBytes(file.size),
+    });
+  });
+
+  r.get('/api/admin/media', async (ctx) => {
+    if (!ctx.user) return unauthorized();
+    const rows = await ctx.env.DB.prepare('SELECT * FROM media ORDER BY id DESC LIMIT 100').all<MediaRow>();
+    return json({ ok: true, items: rows.results || [] });
+  });
+
+  r.delete('/api/admin/media/:id', async (ctx) => {
+    const blocked = await apiGuard(ctx);
+    if (blocked) return blocked;
+    const id = Number(ctx.params.id);
+    if (!Number.isFinite(id)) return bad('bad id');
+    const row = await ctx.env.DB.prepare('SELECT * FROM media WHERE id = ?').bind(id).first<MediaRow>();
+    if (!row) return bad('not found', 404);
+    try {
+      await ctx.env.MEDIA.delete(row.key);
+    } catch {
+      /* the object may already be gone */
+    }
+    await ctx.env.DB.prepare('DELETE FROM media WHERE id = ?').bind(id).run();
+    return json({ ok: true });
+  });
+
+  r.post('/api/admin/settings', async (ctx) => {
+    const blocked = await apiGuard(ctx);
+    if (blocked) return blocked;
+    const body = await readJson<Record<string, unknown>>(ctx.req);
+    if (!body) return bad('invalid json');
+    const allowed = new Set(Object.keys(DEFAULT_SETTINGS));
+    const stmts = Object.entries(body)
+      .filter(([key]) => allowed.has(key))
+      .map(([key, value]) =>
+        ctx.env.DB.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').bind(
+          key,
+          String(value ?? '').slice(0, 20000),
+        ),
+      );
+    if (stmts.length) await ctx.env.DB.batch(stmts);
+    return json({ ok: true, updated: stmts.length });
+  });
+
+  r.post('/api/admin/password', async (ctx) => {
+    const user = requireUser(ctx);
+    if (!user) return unauthorized();
+    const token = ctx.req.headers.get('x-csrf');
+    if (!A.checkCsrf(ctx.req, token)) return json({ ok: false, error: 'csrf' }, 403);
+    const body = await readJson<{ old?: string; next?: string }>(ctx.req);
+    if (!body) return bad('invalid json');
+    const row = await ctx.env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(user.id).first<{ password: string }>();
+    if (!row) return bad('not found', 404);
+    if (!(await A.verifyPassword(body.old || '', row.password))) return bad('当前密码不正确', 400);
+    if ((body.next || '').length < 8) return bad('新密码至少 8 位');
+    const hash = await A.hashPassword(body.next as string, A.targetIterations(ctx.env));
+    await ctx.env.DB.prepare('UPDATE users SET password = ? WHERE id = ?').bind(hash, user.id).run();
+    await ctx.env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(user.id).run();
+    const res = json({ ok: true });
+    res.headers.append('set-cookie', A.clearSessionCookie());
+    return res;
+  });
+}
+
+/* ------------------------------------------------------------- middleware */
+
+/** Attach the current user to every request that carries a session cookie. */
+export async function attachUser(ctx: Ctx): Promise<void> {
+  if (ctx.url.pathname.startsWith('/admin') || ctx.url.pathname.startsWith('/api/admin')) {
+    ctx.user = (await A.currentUser(ctx.env, ctx.req)) || undefined;
+  }
+}
+
+export function adminPageTitle(path: string): string {
+  if (path.startsWith('/admin/posts')) return 'Posts';
+  if (path.startsWith('/admin/media')) return 'Media';
+  if (path.startsWith('/admin/settings')) return 'Settings';
+  return 'Overview';
+}
+
+export { clamp, esc, truncate, type Settings };

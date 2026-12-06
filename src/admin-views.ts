@@ -1,0 +1,449 @@
+import type { PostRow, MediaRow } from './env';
+import type { Settings } from './views';
+import { logo } from './views';
+import { bytes, esc, formatDate } from './util';
+
+const ICON = {
+  dash: '<svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>',
+  posts: '<svg class="i" viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>',
+  media: '<svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 16-5-5-6 6"/></svg>',
+  gear: '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1Z"/></svg>',
+  eye: '<svg class="i" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>',
+  out: '<svg class="i" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-8 8"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
+  plus: '<svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  lock: '<svg class="i" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>',
+};
+
+function shell(
+  settings: Settings,
+  user: { name: string; email: string },
+  active: string,
+  title: string,
+  crumbs: string,
+  content: string,
+  head = '',
+): string {
+  const nav: [string, string, string][] = [
+    ['/admin', '概览', ICON.dash],
+    ['/admin/posts', '文章', ICON.posts],
+    ['/admin/media', '媒体库', ICON.media],
+    ['/admin/settings', '设置', ICON.gear],
+  ];
+  return `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)} · ${esc(settings.site_title)} Admin</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#04060c">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/site.css?v=1">
+${head}
+</head>
+<body>
+<div class="admin">
+  <aside class="side">
+    <a class="brand" href="/admin">${logo(26)}<b style="font-size:14px">${esc(settings.site_title)}</b></a>
+    <div class="side-label">Workspace</div>
+    ${nav
+      .map(
+        ([href, label, icon]) =>
+          `<a class="side-link${active === href ? ' on' : ''}" href="${href}">${icon}<span>${label}</span></a>`,
+      )
+      .join('')}
+    <div class="side-bottom">
+      <a class="side-link" href="/" target="_blank" rel="noopener">${ICON.out}<span>查看站点</span></a>
+      <div class="side-user"><span class="avatar">${esc((user.name || 'A').slice(0, 1).toUpperCase())}</span><span>${esc(user.email)}</span></div>
+      <form method="post" action="/admin/logout" style="margin:0">
+        <button class="side-link" type="submit" style="width:100%;background:none;border:0;cursor:pointer;text-align:left">${ICON.lock}<span>退出登录</span></button>
+      </form>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="main-head">
+      <div>
+        <div class="crumbs">${crumbs}</div>
+        <h1>${esc(title)}</h1>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <a class="btn primary" href="/admin/posts/new">${ICON.plus} 写文章</a>
+      </div>
+    </div>
+    ${content}
+  </main>
+</div>
+<div class="toast-wrap" id="toasts"></div>
+<script src="/assets/admin.js?v=1" defer></script>
+</body>
+</html>`;
+}
+
+export function loginPage(settings: Settings, opts: { csrf: string; error?: string; needsSetup: boolean }): string {
+  const body = `<div class="auth-wrap">
+  <div class="auth-card panel corner">
+    <a class="brand" href="/" style="text-decoration:none">${logo(34)}<b>${esc(settings.site_title)}</b></a>
+    <h1>${opts.needsSetup ? '初始化站点' : '控制台登录'}</h1>
+    <p class="sub">${opts.needsSetup ? '还没有管理员账号，先创建一个。' : '只有站点所有者可以进入后台。'}</p>
+    ${opts.error ? `<div class="toast err" style="margin-bottom:14px;animation:none">${esc(opts.error)}</div>` : ''}
+    <form method="post" action="${opts.needsSetup ? '/admin/setup' : '/admin/login'}">
+      <input type="hidden" name="csrf" value="${esc(opts.csrf)}">
+      ${opts.needsSetup ? `<div class="field"><label for="name">显示名称</label><input class="input" id="name" name="name" placeholder="admin" autocomplete="nickname"></div>` : ''}
+      <div class="field">
+        <label for="email">邮箱</label>
+        <input class="input" id="email" name="email" type="email" required autocomplete="username" placeholder="you@example.com">
+      </div>
+      <div class="field">
+        <label for="password">密码</label>
+        <input class="input" id="password" name="password" type="password" required autocomplete="${opts.needsSetup ? 'new-password' : 'current-password'}" placeholder="至少 8 位">
+        ${opts.needsSetup ? '<span class="hint">建议 12 位以上，混大小写与符号。</span>' : ''}
+      </div>
+      <button class="btn primary block" type="submit">${opts.needsSetup ? '创建并进入' : '进入控制台'}</button>
+    </form>
+    <div class="auth-foot">NEXUS · edge-native blog engine</div>
+  </div>
+</div>`;
+  return `<!DOCTYPE html><html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${opts.needsSetup ? '初始化' : '登录'} · ${esc(settings.site_title)}</title>
+<meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/assets/site.css?v=1">
+</head><body>${body}</body></html>`;
+}
+
+export interface AdminStats {
+  total: number;
+  published: number;
+  drafts: number;
+  views: number;
+  mediaCount: number;
+  mediaBytes: number;
+  tags: number;
+}
+
+export function dashboardPage(
+  settings: Settings,
+  user: { name: string; email: string },
+  stats: AdminStats,
+  recent: PostRow[],
+  media: MediaRow[],
+): string {
+  const content = `
+  <div class="stats">
+    <div class="stat"><span class="k">Posts</span><span class="v">${stats.total}</span><span class="d">${stats.published} 已发布 · ${stats.drafts} 草稿</span></div>
+    <div class="stat"><span class="k">Views</span><span class="v">${stats.views}</span><span class="d">全部文章累计</span></div>
+    <div class="stat"><span class="k">Tags</span><span class="v">${stats.tags}</span><span class="d">主题标签</span></div>
+    <div class="stat"><span class="k">Media</span><span class="v">${stats.mediaCount}</span><span class="d">${bytes(stats.mediaBytes)} 占用</span></div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:16px" class="dash-grid">
+    <section class="panel panel-pad">
+      <div class="panel-head"><h2>最近文章</h2><a class="note" href="/admin/posts">ALL →</a></div>
+      ${recent.length
+        ? `<table class="table"><thead><tr><th>标题</th><th>状态</th><th>更新</th></tr></thead><tbody>${recent
+            .map(
+              (p) => `<tr>
+          <td><a class="t-title" href="/admin/posts/${p.id}">${esc(p.title)}</a></td>
+          <td>${p.status === 'published' ? '<span class="pill live dot">LIVE</span>' : '<span class="pill draft dot">DRAFT</span>'}</td>
+          <td class="mono">${formatDate(p.updated_at, true)}</td>
+        </tr>`,
+            )
+            .join('')}</tbody></table>`
+        : `<div class="empty"><div class="big">NO POSTS</div><p>从右上角「写文章」开始。</p></div>`}
+    </section>
+
+    <section class="panel panel-pad">
+      <div class="panel-head"><h2>最近上传</h2><a class="note" href="/admin/media">LIBRARY →</a></div>
+      ${media.length
+        ? `<div class="media-grid" style="grid-template-columns:repeat(2,1fr)">${media
+            .map(
+              (m) => `<div class="media-item"><div class="thumb">${
+                m.mime.startsWith('image/')
+                  ? `<img src="/media/${esc(m.key)}" alt="" loading="lazy">`
+                  : `<span class="vid">${esc(m.mime.split('/')[1] || 'FILE')}</span>`
+              }</div></div>`,
+            )
+            .join('')}</div>`
+        : `<div class="empty"><div class="big">EMPTY</div><p>还没有上传文件。</p></div>`}
+    </section>
+  </div>`;
+  return shell(settings, user, '/admin', '概览', 'WORKSPACE / <b>OVERVIEW</b>', content);
+}
+
+export function postsPage(
+  settings: Settings,
+  user: { name: string; email: string },
+  posts: PostRow[],
+  opts: { q: string; status: string; page: number; totalPages: number },
+): string {
+  const qs = (p: number) =>
+    `/admin/posts?page=${p}${opts.q ? `&q=${encodeURIComponent(opts.q)}` : ''}${opts.status ? `&status=${opts.status}` : ''}`;
+  const rows = posts
+    .map(
+      (p) => `<tr>
+      <td><a class="t-title" href="/admin/posts/${p.id}">${esc(p.title)}</a><div class="mono" style="font-size:10.5px;margin-top:2px">/${esc(p.slug)}</div></td>
+      <td>${p.status === 'published' ? '<span class="pill live dot">LIVE</span>' : '<span class="pill draft dot">DRAFT</span>'}</td>
+      <td class="mono">${esc(p.tags || '—')}</td>
+      <td class="mono">${p.views}</td>
+      <td class="mono">${formatDate(p.updated_at, true)}</td>
+      <td><div class="t-actions">
+        <a class="btn ghost sm" href="/post/${encodeURIComponent(p.slug)}" target="_blank" rel="noopener">查看</a>
+        <a class="btn ghost sm" href="/admin/posts/${p.id}">编辑</a>
+      </div></td>
+    </tr>`,
+    )
+    .join('');
+
+  const content = `
+  <section class="panel panel-pad">
+    <div class="panel-head">
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        ${[
+          ['', '全部'],
+          ['published', '已发布'],
+          ['draft', '草稿'],
+        ]
+          .map(
+            ([v, label]) =>
+              `<a class="btn ${opts.status === v ? 'primary' : 'ghost'} sm" href="/admin/posts${v ? `?status=${v}` : ''}">${label}</a>`,
+          )
+          .join('')}
+      </div>
+      <form method="get" action="/admin/posts" style="display:flex;gap:8px">
+        ${opts.status ? `<input type="hidden" name="status" value="${esc(opts.status)}">` : ''}
+        <input class="input" name="q" value="${esc(opts.q)}" placeholder="搜索标题 / 内容" style="width:220px;padding:7px 11px">
+        <button class="btn ghost sm" type="submit">搜索</button>
+      </form>
+    </div>
+    ${posts.length
+      ? `<table class="table"><thead><tr><th>标题</th><th>状态</th><th>标签</th><th>浏览</th><th>更新</th><th></th></tr></thead><tbody>${rows}</tbody></table>`
+      : `<div class="empty"><div class="big">NO RESULT</div><p>没有符合条件的文章。</p></div>`}
+  </section>
+  ${opts.totalPages > 1
+    ? `<nav class="pager">${Array.from({ length: opts.totalPages }, (_, i) => i + 1)
+        .map((p) => (p === opts.page ? `<span class="on">${p}</span>` : `<a href="${qs(p)}">${p}</a>`))
+        .join('')}</nav>`
+    : ''}`;
+  return shell(settings, user, '/admin/posts', '文章', 'WORKSPACE / <b>POSTS</b>', content);
+}
+
+export function editorPage(
+  settings: Settings,
+  user: { name: string; email: string },
+  post: PostRow | null,
+  tags: { name: string; count: number }[],
+): string {
+  const data = {
+    id: post?.id ?? null,
+    slug: post?.slug || '',
+    title: post?.title || '',
+    summary: post?.summary || '',
+    content: post?.content || '',
+    cover: post?.cover || '',
+    status: post?.status || 'draft',
+    tags: post?.tags ? post.tags.split(',') : [],
+    featured: post?.featured ? 1 : 0,
+  };
+  const json = JSON.stringify(data).replace(/</g, '\\u003c');
+
+  const content = `
+  <div class="editor-grid">
+    <div class="editor-main">
+      <div class="panel panel-pad" style="padding:18px 20px">
+        <input class="title-input" id="f-title" placeholder="文章标题…" value="${esc(data.title)}">
+        <div style="display:flex;gap:12px;margin-top:12px;align-items:center;flex-wrap:wrap">
+          <span class="mono" style="font-size:11px;color:var(--dim-2)">/post/</span>
+          <input class="input" id="f-slug" value="${esc(data.slug)}" placeholder="slug" style="width:240px;padding:6px 10px;font-family:var(--mono);font-size:12px">
+          <span class="mono" style="font-size:10.5px;color:var(--dim-2)">留空将根据标题生成</span>
+        </div>
+      </div>
+
+      <div class="editor-toolbar">
+        <button class="tb" type="button" data-insert="image">+ 图片</button>
+        <button class="tb" type="button" data-insert="video">+ 视频</button>
+        <button class="tb" type="button" data-insert="code">+ 代码块</button>
+        <button class="tb" type="button" data-insert="link">+ 链接</button>
+        <span class="spacer"></span>
+        <button class="tb" type="button" id="btn-preview">预览</button>
+      </div>
+
+      <div class="panel cm-shell">
+        <div class="cm-tabs">
+          <button class="cm-tab on" type="button" data-tab="edit">MARKDOWN</button>
+          <button class="cm-tab" type="button" data-tab="preview">PREVIEW</button>
+        </div>
+        <div class="cm-host" id="editor-host"></div>
+        <div class="preview-pane prose" id="preview-pane"></div>
+      </div>
+    </div>
+
+    <aside>
+      <div class="panel side-card">
+        <h3>状态</h3>
+        <div style="display:flex;gap:8px;margin-bottom:14px">
+          <button class="btn ghost sm" type="button" data-status="draft">存草稿</button>
+          <button class="btn primary sm" type="button" data-status="published">发布</button>
+        </div>
+        <div class="field">
+          <label for="f-summary">摘要</label>
+          <textarea class="textarea" id="f-summary" rows="3" placeholder="列表页与 SEO 描述，留空自动截取">${esc(data.summary)}</textarea>
+        </div>
+      </div>
+
+      <div class="panel side-card">
+        <h3>封面</h3>
+        <div class="field" style="margin-bottom:8px">
+          <input class="input" id="f-cover" value="${esc(data.cover)}" placeholder="/media/2026/…/cover.jpg" style="font-family:var(--mono);font-size:11.5px">
+        </div>
+        <div style="display:flex;gap:8px;margin-bottom:12px">
+          <button class="btn ghost sm" type="button" id="btn-cover">从媒体库选择</button>
+          <button class="btn ghost sm" type="button" id="btn-cover-clear">清除</button>
+        </div>
+        <div id="cover-preview" style="border-radius:8px;overflow:hidden;border:1px solid var(--line);display:${data.cover ? 'block' : 'none'}">
+          <img src="${esc(data.cover)}" alt="" style="width:100%;display:block;aspect-ratio:16/9;object-fit:cover">
+        </div>
+      </div>
+
+      <div class="panel side-card">
+        <h3>标签</h3>
+        <div class="field" style="margin-bottom:8px">
+          <input class="input" id="f-tags" value="${esc(data.tags.join(', '))}" placeholder="cloudflare, worker">
+          <span class="hint">用逗号分隔，不存在会自动创建。</span>
+        </div>
+        <div class="tag-cloud" style="margin-top:0">
+          ${tags.slice(0, 14).map((t) => `<button class="tag" type="button" data-tag="${esc(t.name)}" style="cursor:pointer">${esc(t.name)}</button>`).join('')}
+        </div>
+      </div>
+
+      <div class="panel side-card">
+        <h3>其他</h3>
+        <label class="switch" style="margin-bottom:12px"><input type="checkbox" id="f-featured"${data.featured ? ' checked' : ''}> 置顶推荐</label>
+        ${post ? `<button class="btn danger sm block" type="button" id="btn-delete">删除这篇文章</button>` : ''}
+      </div>
+    </aside>
+  </div>
+  <script id="post-data" type="application/json">${json}</script>`;
+
+  return shell(
+    settings,
+    user,
+    '/admin/posts',
+    post ? '编辑文章' : '新建文章',
+    `WORKSPACE / <b>POSTS</b> / ${post ? `#${post.id}` : 'NEW'}`,
+    content,
+  );
+}
+
+export function mediaPage(
+  settings: Settings,
+  user: { name: string; email: string },
+  media: MediaRow[],
+  usage: number,
+): string {
+  const content = `
+  <section class="panel panel-pad">
+    <div class="panel-head"><h2>上传</h2><span class="note">${media.length} 个文件 · ${bytes(usage)}</span></div>
+    <div class="dropzone" id="dropzone">
+      <div class="big">DROP FILES HERE</div>
+      <div class="small">图片与视频，单文件上限 80 MB · 点击也可选择</div>
+      <input type="file" id="file-input" multiple accept="image/*,video/*" hidden>
+    </div>
+    <div id="upload-status" class="mono" style="margin-top:10px;font-size:11px;color:var(--dim-2)"></div>
+  </section>
+
+  <section class="panel panel-pad" style="margin-top:16px">
+    <div class="panel-head"><h2>媒体库</h2><span class="note">点击 ⧉ 复制直链</span></div>
+    ${media.length
+      ? `<div class="media-grid">${media
+          .map(
+            (m) => `<div class="media-item" data-url="/media/${esc(m.key)}" data-id="${m.id}">
+        <div class="thumb">${
+          m.mime.startsWith('image/')
+            ? `<img src="/media/${esc(m.key)}" alt="" loading="lazy">`
+            : `<span class="vid">${esc((m.mime.split('/')[1] || 'FILE').toUpperCase())}</span>`
+        }</div>
+        <div class="meta"><span class="name">${esc(m.filename)}</span><span>${bytes(m.size)}</span></div>
+        <div class="ops">
+          <button type="button" data-copy="${esc('/media/' + m.key)}" title="复制链接">⧉</button>
+          <button type="button" data-del="${m.id}" title="删除">✕</button>
+        </div>
+      </div>`,
+          )
+          .join('')}</div>`
+      : `<div class="empty"><div class="big">EMPTY</div><p>上传第一张图片试试。</p></div>`}
+  </section>`;
+  return shell(settings, user, '/admin/media', '媒体库', 'WORKSPACE / <b>MEDIA</b>', content);
+}
+
+export function settingsPage(
+  settings: Settings,
+  user: { name: string; email: string },
+  csrf: string,
+): string {
+  const f = (key: string, label: string, opts: { ph?: string; hint?: string; rows?: number; mono?: boolean } = {}) => `
+    <div class="field">
+      <label for="s-${key}">${label}</label>
+      ${opts.rows
+        ? `<textarea class="textarea" id="s-${key}" data-key="${key}" rows="${opts.rows}" placeholder="${esc(opts.ph || '')}">${esc(settings[key] || '')}</textarea>`
+        : `<input class="input" id="s-${key}" data-key="${key}" value="${esc(settings[key] || '')}" placeholder="${esc(opts.ph || '')}"${opts.mono ? ' style="font-family:var(--mono);font-size:12px"' : ''}>`}
+      ${opts.hint ? `<span class="hint">${opts.hint}</span>` : ''}
+    </div>`;
+
+  const content = `
+  <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,320px);gap:16px" class="dash-grid">
+    <div>
+      <section class="panel panel-pad" style="margin-bottom:16px">
+        <div class="panel-head"><h2>站点信息</h2></div>
+        ${f('site_title', '站点名称', { ph: 'NEXUS' })}
+        ${f('site_tagline', '首页主标题', { ph: '在边缘运行的博客内核' })}
+        ${f('site_description', '站点描述', { rows: 3 })}
+        ${f('site_url', '站点地址', { ph: 'https://blog.example.com', hint: '用于 RSS、sitemap 与分享链接，留空自动使用当前域名。', mono: true })}
+      </section>
+
+      <section class="panel panel-pad" style="margin-bottom:16px">
+        <div class="panel-head"><h2>作者</h2></div>
+        ${f('author_name', '显示名称')}
+        ${f('author_bio', '一句话简介')}
+        ${f('avatar_url', '头像地址', { mono: true })}
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+          ${f('social_github', 'GitHub')}
+          ${f('social_x', 'X')}
+          ${f('social_telegram', 'Telegram')}
+          ${f('social_email', '邮箱')}
+        </div>
+      </section>
+
+      <section class="panel panel-pad">
+        <div class="panel-head"><h2>关于页面</h2><span class="note">MARKDOWN</span></div>
+        ${f('about_md', '内容', { rows: 10, ph: '支持 Markdown…' })}
+        ${f('footer_note', '页脚说明')}
+        ${f('posts_per_page', '每页文章数', { ph: '9' })}
+      </section>
+    </div>
+
+    <div>
+      <section class="panel panel-pad" style="margin-bottom:16px;position:sticky;top:20px">
+        <div class="panel-head"><h2>保存</h2></div>
+        <p class="dim" style="font-size:12.5px;margin-top:0">修改后点击保存，立即生效。</p>
+        <button class="btn primary block" type="button" id="btn-save-settings">保存设置</button>
+        <hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
+        <div class="panel-head" style="margin-bottom:10px"><h2>修改密码</h2></div>
+        <div class="field"><label for="pw-old">当前密码</label><input class="input" type="password" id="pw-old" autocomplete="current-password"></div>
+        <div class="field"><label for="pw-new">新密码</label><input class="input" type="password" id="pw-new" autocomplete="new-password"></div>
+        <button class="btn ghost block" type="button" id="btn-change-pw">更新密码</button>
+      </section>
+      <section class="panel panel-pad">
+        <div class="panel-head"><h2>运行信息</h2></div>
+        <div class="mono" style="font-size:11.5px;color:var(--dim-2);line-height:2">
+          engine · workerd<br>
+          storage · d1 + r2<br>
+          version · 0.1.0<br>
+          login · ${esc(user.email)}
+        </div>
+      </section>
+    </div>
+  </div>
+  <input type="hidden" id="csrf" value="${esc(csrf)}">`;
+  return shell(settings, user, '/admin/settings', '设置', 'WORKSPACE / <b>SETTINGS</b>', content);
+}

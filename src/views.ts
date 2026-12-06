@@ -1,0 +1,470 @@
+import type { Env, PostRow } from './env';
+import { renderMarkdown, excerptFrom } from './markdown';
+import { esc, formatDate, relTime, truncate } from './util';
+
+export const DEFAULT_SETTINGS: Record<string, string> = {
+  site_title: 'NEXUS',
+  site_tagline: '在边缘运行的博客内核',
+  site_description: '一个跑在 Cloudflare Workers 上的自托管博客。',
+  author_name: 'admin',
+  author_bio: '',
+  avatar_url: '',
+  social_github: '',
+  social_x: '',
+  social_telegram: '',
+  social_email: '',
+  about_md: '',
+  footer_note: 'Powered by NEXUS · Cloudflare Workers + D1 + R2',
+  posts_per_page: '9',
+  site_url: '',
+};
+
+export type Settings = Record<string, string>;
+
+export async function loadSettings(env: Env): Promise<Settings> {
+  const { results } = await env.DB.prepare('SELECT key, value FROM settings').all<{ key: string; value: string }>();
+  const out: Settings = { ...DEFAULT_SETTINGS };
+  for (const row of results || []) out[row.key] = row.value;
+  return out;
+}
+
+export function originOf(settings: Settings, url: URL): string {
+  return (settings.site_url || url.origin).replace(/\/$/, '');
+}
+
+/* ------------------------------------------------------------------ icons */
+
+const ICON = {
+  search: '<svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+  arrow: '<svg class="i" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+  rss: '<svg class="i" viewBox="0 0 24 24"><path d="M5 19a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z"/><path d="M5 12a7 7 0 0 1 7 7M5 5a14 14 0 0 1 14 14"/></svg>',
+  github: '<svg class="i" viewBox="0 0 24 24"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.1-1.47-1.1-1.47-.9-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.9.83.1-.65.36-1.09.64-1.34-2.22-.25-4.56-1.11-4.56-4.95 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.6 9.6 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.59 1.03 2.68 0 3.85-2.35 4.7-4.57 4.94.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2Z" fill="currentColor" stroke="none"/></svg>',
+  telegram: '<svg class="i" viewBox="0 0 24 24"><path d="m21 4-3 15-6-4.5M21 4 3 11l6 2.5M9 13.5 9 18l3-3"/></svg>',
+  mail: '<svg class="i" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>',
+  lock: '<svg class="i" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>',
+};
+
+export function logo(size = 30): string {
+  return `<svg viewBox="0 0 32 32" width="${size}" height="${size}" aria-hidden="true">
+    <defs><linearGradient id="nxg" x1="4" y1="2" x2="28" y2="30" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#22d3ee"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs>
+    <rect x="1" y="1" width="30" height="30" rx="8.5" fill="#070b14" stroke="url(#nxg)" stroke-width="1.4"/>
+    <path d="M10 22.5V9.5l12 13V9.5" fill="none" stroke="url(#nxg)" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+  </svg>`;
+}
+
+/* ----------------------------------------------------------------- layout */
+
+export interface LayoutOptions {
+  settings: Settings;
+  title: string;
+  description?: string;
+  canonical?: string;
+  origin: string;
+  active?: string;
+  content: string;
+  bodyClass?: string;
+  head?: string;
+  hideChrome?: boolean;
+}
+
+export function layout(opts: LayoutOptions): string {
+  const { settings, title, content, origin } = opts;
+  const siteTitle = settings.site_title || 'NEXUS';
+  const fullTitle = opts.canonical === '/' ? `${siteTitle} · ${settings.site_tagline}` : `${title} · ${siteTitle}`;
+  const description = opts.description || settings.site_description || '';
+  const canonical = opts.canonical ? `${origin}${opts.canonical}` : '';
+  const active = opts.active || '';
+
+  const nav = [
+    ['/', 'Index'],
+    ['/tags', 'Tags'],
+    ['/about', 'About'],
+    ['/admin', 'Admin'],
+  ]
+    .map(([href, label]) => `<a href="${href}"${active === href ? ' aria-current="page"' : ''}>${label}</a>`)
+    .join('');
+
+  return `<!DOCTYPE html>
+<html lang="${esc(settings.site_lang || 'zh-CN')}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(fullTitle)}</title>
+<meta name="description" content="${esc(truncate(description, 160))}">
+${canonical ? `<link rel="canonical" href="${esc(canonical)}">` : ''}
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#04060c">
+<meta property="og:type" content="website">
+<meta property="og:title" content="${esc(fullTitle)}">
+<meta property="og:description" content="${esc(truncate(description, 180))}">
+${canonical ? `<meta property="og:url" content="${esc(canonical)}">` : ''}
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="alternate" type="application/rss+xml" title="${esc(siteTitle)}" href="/rss.xml">
+<link rel="stylesheet" href="/assets/site.css?v=1">
+${opts.head || ''}
+</head>
+<body class="${esc(opts.bodyClass || '')}">
+${opts.hideChrome ? '' : `<header class="site-head">
+  <div class="wrap nav">
+    <a class="brand" href="/">${logo(30)}<b>${esc(siteTitle)}</b><em>v0.1</em></a>
+    <nav class="nav-links">${nav}</nav>
+    <form class="nav-search" action="/search" method="get" role="search">
+      <input type="search" name="q" placeholder="搜索…" aria-label="搜索文章" autocomplete="off">
+      <button type="submit" aria-label="搜索">${ICON.search}</button>
+    </form>
+  </div>
+</header>`}
+${content}
+${opts.hideChrome ? '' : `<footer class="site-foot">
+  <div class="wrap foot-inner">
+    <p>© ${new Date().getFullYear()} ${esc(settings.author_name || siteTitle)} · ${esc(settings.footer_note)}</p>
+    <div class="foot-links">
+      <a href="/rss.xml">RSS</a>
+      <a href="/sitemap.xml">SITEMAP</a>
+      ${settings.social_github ? `<a href="${esc(settings.social_github)}" target="_blank" rel="noopener">GITHUB</a>` : ''}
+    </div>
+  </div>
+</footer>`}
+<script src="/site.js?v=1" defer></script>
+</body>
+</html>`;
+}
+
+/* ------------------------------------------------------------- components */
+
+export function tagChips(tags: string | null | undefined, max = 3): string {
+  if (!tags) return '';
+  return tags
+    .split(',')
+    .filter(Boolean)
+    .slice(0, max)
+    .map((t) => `<a class="tag" href="/tag/${encodeURIComponent(t)}">${esc(t)}</a>`)
+    .join('');
+}
+
+export function postCard(post: PostRow): string {
+  const cover = post.cover
+    ? `<img class="post-cover" src="${esc(post.cover)}" alt="" loading="lazy" decoding="async">`
+    : `<div class="post-cover ph">NO SIGNAL</div>`;
+  return `<a class="post-card" href="/post/${encodeURIComponent(post.slug)}">
+    ${cover}
+    <div class="post-card-body">
+      <div class="meta"><span>${formatDate(post.published_at || post.created_at)}</span><span>·</span><span>${post.reading_time || 1} MIN</span></div>
+      <h3>${esc(post.title)}</h3>
+      <p>${esc(post.summary || excerptFrom(post.content, 96))}</p>
+      <div class="tags">${tagChips(post.tags)}</div>
+    </div>
+  </a>`;
+}
+
+export function pager(base: string, page: number, totalPages: number): string {
+  if (totalPages <= 1) return '';
+  const sep = base.includes('?') ? '&' : '?';
+  const link = (p: number, label: string) => `<a href="${esc(base)}${sep}page=${p}">${label}</a>`;
+  const items: string[] = [];
+  if (page > 1) items.push(link(page - 1, '‹'));
+  const from = Math.max(1, page - 2);
+  const to = Math.min(totalPages, page + 2);
+  if (from > 1) items.push(link(1, '1'), '<span>…</span>');
+  for (let p = from; p <= to; p++) {
+    items.push(p === page ? `<span class="on">${p}</span>` : link(p, String(p)));
+  }
+  if (to < totalPages) items.push('<span>…</span>', link(totalPages, String(totalPages)));
+  if (page < totalPages) items.push(link(page + 1, '›'));
+  return `<nav class="pager" aria-label="分页">${items.join('')}</nav>`;
+}
+
+export interface HomeData {
+  posts: PostRow[];
+  latest: PostRow | null;
+  page: number;
+  totalPages: number;
+  totalPosts: number;
+  tagCount: number;
+  lastUpdated: string | null;
+  totalViews: number;
+}
+
+export function homePage(settings: Settings, url: URL, data: HomeData): string {
+  const origin = originOf(settings, url);
+  const siteTitle = settings.site_title || 'NEXUS';
+  const featured = data.latest;
+  const rest = featured ? data.posts.filter((p) => p.id !== featured.id) : data.posts;
+
+  const featuredHtml = featured
+    ? `<div class="featured">
+        <div class="fc-media">${featured.cover ? `<img src="${esc(featured.cover)}" alt="" loading="eager">` : `<div class="post-cover ph" style="height:100%">FEATURED</div>`}</div>
+        <div class="fc-body">
+          <div><span class="badge-status">LATEST TRANSMISSION</span></div>
+          <div class="meta"><span>${formatDate(featured.published_at || featured.created_at)}</span><span>·</span><span>${featured.reading_time || 1} MIN READ</span><span>·</span><span>${featured.views} VIEWS</span></div>
+          <h2><a href="/post/${encodeURIComponent(featured.slug)}">${esc(featured.title)}</a></h2>
+          <p>${esc(featured.summary || excerptFrom(featured.content, 130))}</p>
+          <div class="tags">${tagChips(featured.tags, 4)}</div>
+          <div><a class="btn ghost" href="/post/${encodeURIComponent(featured.slug)}">阅读全文 ${ICON.arrow}</a></div>
+        </div>
+      </div>`
+    : '';
+
+  const content = `<main class="wrap">
+  <section class="hero">
+    <div>
+      <div class="kicker">SYSTEM ONLINE · EDGE RUNTIME</div>
+      <h1>${esc(settings.site_tagline || '在边缘运行的博客内核')}<br><em>零服务器 · 全球边缘</em></h1>
+      <p class="lede">${esc(settings.site_description || '')}</p>
+      <div class="hero-actions">
+        <a class="btn primary" href="${featured ? `/post/${encodeURIComponent(featured.slug)}` : '#latest'}">开始阅读 ${ICON.arrow}</a>
+        <a class="btn ghost" href="/about">关于本站</a>
+      </div>
+      <div class="hero-stats">
+        <div class="hstat"><b>${String(data.totalPosts).padStart(2, '0')}</b><span>已发布文章</span></div>
+        <div class="hstat"><b>${String(data.tagCount).padStart(2, '0')}</b><span>个主题标签</span></div>
+        <div class="hstat"><b>${data.lastUpdated ? formatDate(data.lastUpdated).slice(5) : '—'}</b><span>最近更新</span></div>
+      </div>
+    </div>
+    <div class="terminal">
+      <div class="term-bar"><i></i><i></i><i></i><span>nexus@edge</span></div>
+      <div class="term-body">
+        <div class="term-line"><b>$</b><span>nexus --status</span></div>
+        <div class="term-line"><s>runtime</s><span class="val">workerd</span></div>
+        <div class="term-line"><s>storage</s><span class="val">d1 + r2</span></div>
+        <div class="term-line"><s>posts</s><span class="val">${data.totalPosts}</span></div>
+        <div class="term-line"><s>views</s><span class="val">${data.totalViews}</span></div>
+        <div class="term-line"><s>updated</s><span class="val">${data.lastUpdated ? formatDate(data.lastUpdated) : '—'}</span></div>
+        <div class="term-prompt">ready<span class="mono">_</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="latest">
+    <div class="section-head">
+      <div>
+        <div class="kicker">LATEST</div>
+        <h2>最新发布</h2>
+      </div>
+      <a class="more" href="/tags">按标签浏览 →</a>
+    </div>
+    ${featuredHtml}
+    ${rest.length ? `<div class="post-grid">${rest.map(postCard).join('')}</div>` : featured ? '' : `<div class="empty"><div class="big">NO DATA</div><p>还没有已发布的文章。</p></div>`}
+    ${pager('/', data.page, data.totalPages)}
+  </section>
+</main>`;
+
+  return layout({
+    settings,
+    title: `${siteTitle} · ${settings.site_tagline}`,
+    description: settings.site_description,
+    canonical: data.page > 1 ? `/?page=${data.page}` : '/',
+    origin,
+    active: '/',
+    content,
+  });
+}
+
+export interface ArticleData {
+  post: PostRow;
+  html: string;
+  toc: { id: string; text: string; level: number }[];
+  prev: PostRow | null;
+  next: PostRow | null;
+}
+
+export function postPage(settings: Settings, url: URL, data: ArticleData): string {
+  const origin = originOf(settings, url);
+  const { post } = data;
+  const published = post.published_at || post.created_at;
+  const tocHtml = data.toc.length >= 2
+    ? `<aside class="toc"><div class="toc-title">On this page</div>${data.toc
+        .map((t) => `<a class="l${t.level}" href="#${esc(t.id)}">${esc(t.text)}</a>`)
+        .join('')}</aside>`
+    : '';
+
+  const content = `<main class="wrap">
+  <article>
+    <header class="article-head">
+      <div class="meta-row">
+        <span>${formatDate(published)}</span><span>·</span>
+        <span>${post.reading_time || 1} MIN READ</span><span>·</span>
+        <span>${post.views} VIEWS</span>
+      </div>
+      <h1>${esc(post.title)}</h1>
+      ${post.summary ? `<p class="article-summary">${esc(post.summary)}</p>` : ''}
+      <div class="tags">${tagChips(post.tags, 8)}</div>
+      ${post.cover ? `<figure class="article-cover"><img src="${esc(post.cover)}" alt="" loading="eager"></figure>` : ''}
+    </header>
+    <div class="article-layout">
+      <div class="prose">${data.html}</div>
+      ${tocHtml}
+    </div>
+    <div class="article-foot">
+      <div class="meta-row mono" style="font-size:11px;color:var(--dim-2)">最后更新 ${formatDate(post.updated_at, true)}</div>
+      <a class="btn ghost sm" href="/">← 返回列表</a>
+    </div>
+    ${data.prev || data.next ? `<nav class="post-nav">
+      ${data.prev ? `<a href="/post/${encodeURIComponent(data.prev.slug)}"><span class="lbl">← Previous</span><span class="ttl">${esc(data.prev.title)}</span></a>` : '<span></span>'}
+      ${data.next ? `<a class="next" href="/post/${encodeURIComponent(data.next.slug)}"><span class="lbl">Next →</span><span class="ttl">${esc(data.next.title)}</span></a>` : ''}
+    </nav>` : ''}
+  </article>
+</main>`;
+
+  const jsonLd = `<script type="application/ld+json">${JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'BlogPosting',
+    headline: post.title,
+    datePublished: published,
+    dateModified: post.updated_at,
+    author: { '@type': 'Person', name: settings.author_name || 'admin' },
+    image: post.cover ? `${origin}${post.cover}` : undefined,
+  }).replace(/</g, '\\u003c')}</script>`;
+
+  return layout({
+    settings,
+    title: post.title,
+    description: post.summary || excerptFrom(post.content, 150),
+    canonical: `/post/${encodeURIComponent(post.slug)}`,
+    origin,
+    content,
+    head: jsonLd,
+  });
+}
+
+export interface ListData {
+  title: string;
+  kicker: string;
+  description?: string;
+  posts: PostRow[];
+  page: number;
+  totalPages: number;
+  base: string;
+  empty?: string;
+}
+
+export function listPage(settings: Settings, url: URL, data: ListData): string {
+  const origin = originOf(settings, url);
+  const content = `<main class="wrap">
+  <div class="page-head">
+    <div class="kicker">${esc(data.kicker)}</div>
+    <h1>${esc(data.title)}</h1>
+    ${data.description ? `<p>${esc(data.description)}</p>` : ''}
+  </div>
+  <section class="section">
+    ${data.posts.length
+      ? `<div class="post-grid">${data.posts.map(postCard).join('')}</div>`
+      : `<div class="empty"><div class="big">NO MATCH</div><p>${esc(data.empty || '没有找到相关内容。')}</p></div>`}
+    ${pager(data.base, data.page, data.totalPages)}
+  </section>
+</main>`;
+  return layout({
+    settings,
+    title: data.title,
+    description: data.description || settings.site_description,
+    canonical: data.base,
+    origin,
+    content,
+  });
+}
+
+export function tagsPage(settings: Settings, url: URL, tags: { name: string; slug: string; count: number }[]): string {
+  const origin = originOf(settings, url);
+  const content = `<main class="wrap">
+  <div class="page-head">
+    <div class="kicker">INDEX / TAGS</div>
+    <h1>标签索引</h1>
+    <p>共 ${tags.length} 个标签，按文章数量排序。</p>
+    <div class="tag-cloud">
+      ${tags
+        .map(
+          (t) =>
+            `<a class="tag${t.count > 2 ? ' violet' : ''}" href="/tag/${encodeURIComponent(t.name)}">${esc(t.name)} <span style="opacity:.55">${t.count}</span></a>`,
+        )
+        .join('')}
+    </div>
+  </div>
+  <section class="section"></section>
+</main>`;
+  return layout({ settings, title: '标签索引', origin, canonical: '/tags', content });
+}
+
+export function aboutPage(settings: Settings, url: URL): string {
+  const origin = originOf(settings, url);
+  const html = renderMarkdown(settings.about_md || '').html;
+  const social = [
+    settings.social_github ? `<a class="tag" href="${esc(settings.social_github)}" target="_blank" rel="noopener">GitHub</a>` : '',
+    settings.social_x ? `<a class="tag" href="${esc(settings.social_x)}" target="_blank" rel="noopener">X</a>` : '',
+    settings.social_telegram ? `<a class="tag" href="${esc(settings.social_telegram)}" target="_blank" rel="noopener">Telegram</a>` : '',
+    settings.social_email ? `<a class="tag" href="mailto:${esc(settings.social_email)}">Email</a>` : '',
+  ].join('');
+
+  const content = `<main class="wrap">
+  <div class="page-head">
+    <div class="kicker">ABOUT / OPERATOR</div>
+    <h1>${esc(settings.author_name || 'About')}</h1>
+    ${settings.author_bio ? `<p>${esc(settings.author_bio)}</p>` : ''}
+    <div class="tag-cloud">${social}</div>
+  </div>
+  <section class="section">
+    <div class="prose">${html || '<p>还没有填写关于页面，去后台设置里补充吧。</p>'}</div>
+  </section>
+</main>`;
+  return layout({ settings, title: '关于', origin, canonical: '/about', content });
+}
+
+export function notFoundPage(settings: Settings, url: URL): string {
+  const origin = originOf(settings, url);
+  const content = `<main class="wrap">
+  <section class="section" style="min-height:56vh;display:grid;place-items:center;text-align:center">
+    <div>
+      <div class="kicker" style="justify-content:center">SIGNAL LOST</div>
+      <h1 style="font-size:clamp(54px,10vw,110px);margin:14px 0 6px;letter-spacing:-4px">404</h1>
+      <p class="dim" style="margin:0 0 22px">这条路径没有对应的内容。</p>
+      <a class="btn primary" href="/">返回首页</a>
+    </div>
+  </section>
+</main>`;
+  return layout({ settings, title: '404', origin, content, description: '页面不存在' });
+}
+
+/* ------------------------------------------------------------------- feeds */
+
+export function rssFeed(settings: Settings, origin: string, posts: PostRow[]): string {
+  const items = posts
+    .map(
+      (p) => `<item>
+  <title>${esc(p.title)}</title>
+  <link>${origin}/post/${encodeURIComponent(p.slug)}</link>
+  <guid isPermaLink="true">${origin}/post/${encodeURIComponent(p.slug)}</guid>
+  <pubDate>${new Date(p.published_at || p.created_at).toUTCString()}</pubDate>
+  <description>${esc(p.summary || excerptFrom(p.content, 200))}</description>
+</item>`,
+    )
+    .join('\n');
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel>
+  <title>${esc(settings.site_title)}</title>
+  <link>${origin}</link>
+  <description>${esc(settings.site_description)}</description>
+  <language>zh-CN</language>
+  <lastBuildDate>${new Date().toUTCString()}</lastBuildDate>
+${items}
+</channel></rss>`;
+}
+
+export function sitemap(origin: string, posts: PostRow[], tags: string[]): string {
+  const urls = [
+    `<url><loc>${origin}/</loc><changefreq>daily</changefreq></url>`,
+    `<url><loc>${origin}/tags</loc></url>`,
+    `<url><loc>${origin}/about</loc></url>`,
+    ...posts.map(
+      (p) =>
+        `<url><loc>${origin}/post/${encodeURIComponent(p.slug)}</loc><lastmod>${new Date(p.updated_at).toISOString().slice(0, 10)}</lastmod></url>`,
+    ),
+    ...tags.map((t) => `<url><loc>${origin}/tag/${encodeURIComponent(t)}</loc></url>`),
+  ].join('\n');
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${urls}
+</urlset>`;
+}
+
+export { relTime };

@@ -1,0 +1,500 @@
+/**
+ * Admin client: CodeMirror editor, uploads, media library, settings.
+ * Bundled by scripts/build.mjs into public/assets/admin.js (IIFE).
+ */
+import { EditorState } from '@codemirror/state';
+import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection } from '@codemirror/view';
+import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
+import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
+import { defaultHighlightStyle, syntaxHighlighting, bracketMatching } from '@codemirror/language';
+
+/* ------------------------------------------------------------------ utils */
+
+function csrf(): string {
+  const hit = document.cookie.split('; ').find((c) => c.startsWith('nx_csrf='));
+  return hit ? decodeURIComponent(hit.slice('nx_csrf='.length)) : '';
+}
+
+function toast(message: string, kind: 'ok' | 'err' = 'ok'): void {
+  const wrap = document.getElementById('toasts');
+  if (!wrap) return;
+  const el = document.createElement('div');
+  el.className = `toast ${kind === 'err' ? 'err' : ''}`;
+  el.textContent = message;
+  wrap.appendChild(el);
+  setTimeout(() => {
+    el.style.opacity = '0';
+    el.style.transform = 'translateY(6px)';
+    setTimeout(() => el.remove(), 260);
+  }, kind === 'err' ? 4200 : 2200);
+}
+
+async function api<T = unknown>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers || {});
+  headers.set('x-csrf', csrf());
+  if (init.body && typeof init.body === 'string') headers.set('content-type', 'application/json');
+  const res = await fetch(path, { ...init, headers, credentials: 'same-origin' });
+  const type = res.headers.get('content-type') || '';
+  const data = type.includes('json') ? await res.json() : null;
+  if (!res.ok) throw new Error((data && (data.error as string)) || `请求失败 (${res.status})`);
+  return data as T;
+}
+
+function humanSize(n: number): string {
+  if (!n) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB'];
+  const i = Math.min(units.length - 1, Math.floor(Math.log(n) / Math.log(1024)));
+  return `${(n / 1024 ** i).toFixed(i ? 1 : 0)} ${units[i]}`;
+}
+
+/* ------------------------------------------------------------ media picker */
+
+interface MediaItem {
+  id: number;
+  key: string;
+  filename: string;
+  mime: string;
+  size: number;
+}
+
+function pickMedia(onPick: (item: MediaItem) => void): void {
+  const back = document.createElement('div');
+  back.style.cssText =
+    'position:fixed;inset:0;z-index:120;background:rgba(3,6,12,.78);backdrop-filter:blur(8px);display:grid;place-items:center;padding:24px';
+  const box = document.createElement('div');
+  box.className = 'panel';
+  box.style.cssText = 'width:min(880px,100%);max-height:80vh;display:flex;flex-direction:column;overflow:hidden';
+  box.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--line)">
+      <strong style="font-family:var(--mono);font-size:11px;letter-spacing:1.4px">MEDIA LIBRARY</strong>
+      <button type="button" class="btn ghost sm" data-close>关闭</button>
+    </div>
+    <div data-body style="padding:14px;overflow:auto"></div>`;
+  back.appendChild(box);
+  document.body.appendChild(back);
+
+  const close = () => back.remove();
+  back.addEventListener('click', (e) => {
+    if (e.target === back) close();
+  });
+  box.querySelector('[data-close]')!.addEventListener('click', close);
+
+  const body = box.querySelector('[data-body]') as HTMLElement;
+  body.innerHTML = '<div class="empty" style="padding:30px"><div class="big">LOADING</div></div>';
+
+  api<{ items: MediaItem[] }>('/api/admin/media')
+    .then(({ items }) => {
+      if (!items.length) {
+        body.innerHTML = '<div class="empty" style="padding:30px"><div class="big">EMPTY</div><p>先去媒体库上传文件。</p></div>';
+        return;
+      }
+      body.innerHTML = `<div class="media-grid">${items
+        .map(
+          (m) => `<button type="button" class="media-item" data-key="${m.key}" style="text-align:left;cursor:pointer">
+          <span class="thumb">${
+            m.mime.startsWith('image/')
+              ? `<img src="/media/${m.key}" alt="" loading="lazy">`
+              : `<span class="vid">${(m.mime.split('/')[1] || 'FILE').toUpperCase()}</span>`
+          }</span>
+          <span class="meta"><span class="name">${m.filename}</span><span>${humanSize(m.size)}</span></span>
+        </button>`,
+        )
+        .join('')}</div>`;
+      body.querySelectorAll<HTMLButtonElement>('[data-key]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const item = items.find((m) => m.key === btn.dataset.key);
+          if (item) {
+            onPick(item);
+            close();
+          }
+        });
+      });
+    })
+    .catch((err: Error) => {
+      body.innerHTML = `<div class="empty" style="padding:30px"><div class="big">ERROR</div><p>${err.message}</p></div>`;
+    });
+}
+
+/* ----------------------------------------------------------------- upload */
+
+function uploadFile(file: File): Promise<{ url: string; mime: string; humanSize: string }> {
+  const fd = new FormData();
+  fd.append('file', file);
+  return api<{ url: string; mime: string; humanSize: string }>('/api/admin/upload', { method: 'POST', body: fd });
+}
+
+function chooseFile(accept: string): Promise<File | null> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = accept;
+    input.addEventListener('change', () => resolve(input.files?.[0] || null));
+    input.click();
+  });
+}
+
+/* ------------------------------------------------------------ the editor */
+
+function mountEditor(): void {
+  const host = document.getElementById('editor-host');
+  const dataEl = document.getElementById('post-data');
+  if (!host || !dataEl) return;
+
+  const data = JSON.parse(dataEl.textContent || '{}') as {
+    id: number | null;
+    slug: string;
+    title: string;
+    summary: string;
+    content: string;
+    cover: string;
+    status: string;
+    tags: string[];
+    featured: number;
+  };
+
+  const theme = EditorView.theme(
+    {
+      '&': { color: '#e9eef8', backgroundColor: 'transparent', fontSize: '13.5px' },
+      '.cm-content': { fontFamily: 'ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, monospace', padding: '16px 0', lineHeight: '1.75' },
+      '.cm-gutters': { backgroundColor: 'transparent', color: '#3f5170', border: 'none' },
+      '.cm-activeLine': { backgroundColor: 'rgba(34,211,238,.04)' },
+      '.cm-activeLineGutter': { backgroundColor: 'transparent', color: '#7fe7f6' },
+      '&.cm-focused': { outline: 'none' },
+      '.cm-selectionBackground, ::selection': { backgroundColor: 'rgba(34,211,238,.22) !important' },
+      '.cm-cursor': { borderLeftColor: '#22d3ee' },
+    },
+    { dark: true },
+  );
+
+  let previewTimer: number | undefined;
+  let previewOn = false;
+
+  const view = new EditorView({
+    parent: host,
+    state: EditorState.create({
+      doc: data.content || '',
+      extensions: [
+        lineNumbers(),
+        highlightActiveLine(),
+        highlightActiveLineGutter(),
+        drawSelection(),
+        history(),
+        bracketMatching(),
+        markdown({ base: markdownLanguage, addKeymap: true }),
+        syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+        keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
+        EditorView.lineWrapping,
+        theme,
+        EditorView.updateListener.of(() => {
+          if (previewOn) schedulePreview();
+        }),
+      ],
+    }),
+  });
+
+  const pane = document.getElementById('preview-pane') as HTMLElement;
+  const titleEl = document.getElementById('f-title') as HTMLInputElement;
+  const slugEl = document.getElementById('f-slug') as HTMLInputElement;
+  const summaryEl = document.getElementById('f-summary') as HTMLTextAreaElement;
+  const coverEl = document.getElementById('f-cover') as HTMLInputElement;
+  const tagsEl = document.getElementById('f-tags') as HTMLInputElement;
+  const featuredEl = document.getElementById('f-featured') as HTMLInputElement;
+  const coverPreview = document.getElementById('cover-preview') as HTMLElement;
+
+  const currentTags = (): string[] =>
+    tagsEl.value
+      .split(/[,，]/)
+      .map((t) => t.trim())
+      .filter(Boolean);
+
+  function syncPreview(): void {
+    api<{ html: string }>('/api/admin/preview', {
+      method: 'POST',
+      body: JSON.stringify({ markdown: view.state.doc.toString() }),
+    })
+      .then((res) => {
+        pane.innerHTML = res.html;
+      })
+      .catch(() => {
+        pane.innerHTML = '<p class="dim">预览生成失败。</p>';
+      });
+  }
+
+  function schedulePreview(): void {
+    window.clearTimeout(previewTimer);
+    previewTimer = window.setTimeout(syncPreview, 420);
+  }
+
+  function insert(text: string): void {
+    const { from, to } = view.state.selection.main;
+    view.dispatch({
+      changes: { from, to, insert: text },
+      selection: { anchor: from + text.length },
+    });
+    view.focus();
+  }
+
+  function syncCover(): void {
+    if (coverEl.value.trim()) {
+      coverPreview.style.display = 'block';
+      const img = coverPreview.querySelector('img');
+      if (img) img.src = coverEl.value.trim();
+    } else {
+      coverPreview.style.display = 'none';
+    }
+  }
+
+  /* tabs */
+  document.querySelectorAll<HTMLButtonElement>('.cm-tab').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      const mode = tab.dataset.tab;
+      document.querySelectorAll('.cm-tab').forEach((t) => t.classList.toggle('on', t === tab));
+      previewOn = mode === 'preview';
+      host.style.display = previewOn ? 'none' : 'block';
+      pane.classList.toggle('on', previewOn);
+      if (previewOn) syncPreview();
+    });
+  });
+
+  /* toolbar */
+  document.querySelectorAll<HTMLButtonElement>('[data-insert]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const kind = btn.dataset.insert;
+      if (kind === 'code') {
+        insert('```js\n\n```\n');
+      } else if (kind === 'link') {
+        insert('[链接文字](https://example.com)\n');
+      } else if (kind === 'image' || kind === 'video') {
+        const accept = kind === 'image' ? 'image/*' : 'video/*';
+        const file = await chooseFile(accept);
+        if (!file) return;
+        try {
+          toast(`上传中… ${humanSize(file.size)}`);
+          const res = await uploadFile(file);
+          insert(`![${file.name.replace(/\.[^.]+$/, '')}](${res.url})\n`);
+          toast('已插入文件');
+        } catch (err) {
+          toast((err as Error).message, 'err');
+        }
+      }
+    });
+  });
+
+  document.getElementById('btn-preview')?.addEventListener('click', () => {
+    const target = previewOn ? 'edit' : 'preview';
+    const tab = document.querySelector<HTMLButtonElement>(`.cm-tab[data-tab="${target}"]`);
+    tab?.click();
+  });
+
+  /* cover */
+  document.getElementById('btn-cover')?.addEventListener('click', () => {
+    pickMedia((m) => {
+      coverEl.value = `/media/${m.key}`;
+      syncCover();
+    });
+  });
+  document.getElementById('btn-cover-clear')?.addEventListener('click', () => {
+    coverEl.value = '';
+    syncCover();
+  });
+  coverEl.addEventListener('input', syncCover);
+
+  /* tag chips */
+  document.querySelectorAll<HTMLButtonElement>('[data-tag]').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      const tag = chip.dataset.tag as string;
+      const list = currentTags();
+      if (!list.includes(tag)) {
+        list.push(tag);
+        tagsEl.value = list.join(', ');
+      }
+    });
+  });
+
+  /* save */
+  async function save(status: 'draft' | 'published'): Promise<void> {
+    const title = titleEl.value.trim();
+    if (!title) {
+      toast('标题不能为空', 'err');
+      titleEl.focus();
+      return;
+    }
+    const payload = {
+      title,
+      slug: slugEl.value.trim(),
+      summary: summaryEl.value.trim(),
+      content: view.state.doc.toString(),
+      cover: coverEl.value.trim(),
+      tags: currentTags(),
+      featured: featuredEl.checked ? 1 : 0,
+      status,
+    };
+    try {
+      const res = data.id
+        ? await api<{ id: number; slug: string }>(`/api/admin/posts/${data.id}`, {
+            method: 'PUT',
+            body: JSON.stringify(payload),
+          })
+        : await api<{ id: number; slug: string }>('/api/admin/posts', {
+            method: 'POST',
+            body: JSON.stringify(payload),
+          });
+      toast(status === 'published' ? '已发布' : '草稿已保存');
+      if (!data.id) {
+        window.location.href = `/admin/posts/${res.id}`;
+      } else {
+        slugEl.value = res.slug;
+      }
+    } catch (err) {
+      toast((err as Error).message, 'err');
+    }
+  }
+
+  document.querySelectorAll<HTMLButtonElement>('[data-status]').forEach((btn) => {
+    btn.addEventListener('click', () => save(btn.dataset.status === 'published' ? 'published' : 'draft'));
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      save('draft');
+    }
+  });
+
+  document.getElementById('btn-delete')?.addEventListener('click', async () => {
+    if (!data.id) return;
+    if (!confirm('删除后无法恢复，确定继续？')) return;
+    try {
+      await api(`/api/admin/posts/${data.id}`, { method: 'DELETE' });
+      window.location.href = '/admin/posts';
+    } catch (err) {
+      toast((err as Error).message, 'err');
+    }
+  });
+
+  syncCover();
+}
+
+/* ----------------------------------------------------------- media screen */
+
+function mountMedia(): void {
+  const drop = document.getElementById('dropzone');
+  const input = document.getElementById('file-input') as HTMLInputElement | null;
+  if (!drop || !input) return;
+  const status = document.getElementById('upload-status') as HTMLElement;
+  const grid = document.querySelector('.media-grid');
+
+  async function send(files: FileList | File[]): Promise<void> {
+    const list = Array.from(files);
+    for (let i = 0; i < list.length; i++) {
+      const file = list[i];
+      status.textContent = `上传 ${i + 1}/${list.length} · ${file.name} · ${humanSize(file.size)}`;
+      try {
+        await uploadFile(file);
+      } catch (err) {
+        status.textContent = `${file.name} 失败：${(err as Error).message}`;
+        toast((err as Error).message, 'err');
+        return;
+      }
+    }
+    status.textContent = '上传完成，正在刷新…';
+    window.location.reload();
+  }
+
+  drop.addEventListener('click', () => input.click());
+  input.addEventListener('change', () => {
+    if (input.files?.length) send(input.files);
+  });
+  ['dragenter', 'dragover'].forEach((ev) =>
+    drop.addEventListener(ev, (e) => {
+      e.preventDefault();
+      drop.classList.add('on');
+    }),
+  );
+  ['dragleave', 'drop'].forEach((ev) =>
+    drop.addEventListener(ev, (e) => {
+      e.preventDefault();
+      drop.classList.remove('on');
+    }),
+  );
+  drop.addEventListener('drop', (e) => {
+    const dt = (e as DragEvent).dataTransfer;
+    if (dt?.files?.length) send(dt.files);
+  });
+
+  grid?.addEventListener('click', async (e) => {
+    const target = e.target as HTMLElement;
+    const item = target.closest<HTMLElement>('.media-item');
+    if (!item) return;
+
+    const copyBtn = target.closest('[data-copy]');
+    if (copyBtn) {
+      const url = (copyBtn as HTMLElement).dataset.copy as string;
+      try {
+        await navigator.clipboard.writeText(url);
+        toast('链接已复制');
+      } catch {
+        prompt('复制这个链接：', url);
+      }
+      return;
+    }
+
+    const delBtn = target.closest('[data-del]');
+    if (delBtn) {
+      if (!confirm('删除该文件？外链会立即失效。')) return;
+      try {
+        await api(`/api/admin/media/${(delBtn as HTMLElement).dataset.del}`, { method: 'DELETE' });
+        item.remove();
+        toast('已删除');
+      } catch (err) {
+        toast((err as Error).message, 'err');
+      }
+    }
+  });
+}
+
+/* -------------------------------------------------------------- settings */
+
+function mountSettings(): void {
+  const saveBtn = document.getElementById('btn-save-settings');
+  if (!saveBtn) return;
+
+  saveBtn.addEventListener('click', async () => {
+    const payload: Record<string, string> = {};
+    document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-key]').forEach((el) => {
+      payload[el.dataset.key as string] = el.value;
+    });
+    try {
+      await api('/api/admin/settings', { method: 'POST', body: JSON.stringify(payload) });
+      toast('设置已保存');
+    } catch (err) {
+      toast((err as Error).message, 'err');
+    }
+  });
+
+  document.getElementById('btn-change-pw')?.addEventListener('click', async () => {
+    const oldEl = document.getElementById('pw-old') as HTMLInputElement;
+    const nextEl = document.getElementById('pw-new') as HTMLInputElement;
+    try {
+      await api('/api/admin/password', {
+        method: 'POST',
+        body: JSON.stringify({ old: oldEl.value, next: nextEl.value }),
+      });
+      toast('密码已更新，请重新登录');
+      setTimeout(() => (window.location.href = '/admin/login'), 1200);
+    } catch (err) {
+      toast((err as Error).message, 'err');
+    }
+  });
+}
+
+/* ------------------------------------------------------------------ boot */
+
+function boot(): void {
+  mountEditor();
+  mountMedia();
+  mountSettings();
+}
+
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+else boot();
