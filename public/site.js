@@ -1,12 +1,15 @@
 /* Public-site behaviours: copy buttons inside code blocks + lazy video posters. */
 (function () {
-  function fmt(mins) {
-    var d = Math.floor(mins / 1440);
-    var h = Math.floor((mins % 1440) / 60);
-    var m = mins % 60;
-    if (d > 0) return d + ' 天' + (h > 0 ? ' ' + h + ' 小时' : '');
-    if (h > 0) return h + ' 小时' + (m > 0 ? ' ' + m + ' 分钟' : '');
-    return m + ' 分钟';
+  function fmt(sec) {
+    var d = Math.floor(sec / 86400);
+    var h = Math.floor((sec % 86400) / 3600);
+    var m = Math.floor((sec % 3600) / 60);
+    var s = sec % 60;
+    var ss = (s < 10 ? '0' : '') + s;
+    if (d > 0) return d + ' 天 ' + h + ' 小时 ' + m + ' 分钟 ' + ss + ' 秒';
+    if (h > 0) return h + ' 小时 ' + m + ' 分钟 ' + ss + ' 秒';
+    if (m > 0) return m + ' 分钟 ' + ss + ' 秒';
+    return s + ' 秒';
   }
 
   function tickUptime() {
@@ -14,7 +17,7 @@
     if (!el) return;
     var since = Number(el.dataset.since);
     if (!isFinite(since)) return;
-    el.textContent = '已运行 ' + fmt(Math.max(0, Math.floor((Date.now() - since) / 60000)));
+    el.textContent = '已运行 ' + fmt(Math.max(0, Math.floor((Date.now() - since) / 1000)));
   }
 
   function bindCopy() {
@@ -45,5 +48,5 @@
   else bindCopy();
 
   tickUptime();
-  setInterval(tickUptime, 30000);
+  setInterval(tickUptime, 1000);
 })();

@@ -47,14 +47,17 @@ export async function loadSettings(env: Env): Promise<Settings> {
   return out;
 }
 
-/** 把安装时间格式化成「X 天 Y 小时」这类运行时长 */
-function uptimeSpan(mins: number): string {
-  const d = Math.floor(mins / 1440);
-  const h = Math.floor((mins % 1440) / 60);
-  const m = mins % 60;
-  if (d > 0) return `${d} 天${h > 0 ? ` ${h} 小时` : ''}`;
-  if (h > 0) return `${h} 小时${m > 0 ? ` ${m} 分钟` : ''}`;
-  return `${m} 分钟`;
+/** 把秒数格式化成「X 天 Y 小时 Z 分钟 N 秒」的运行时长，天不限上限 */
+function uptimeSpan(sec: number): string {
+  const d = Math.floor(sec / 86400);
+  const h = Math.floor((sec % 86400) / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  const ss = String(s).padStart(2, '0');
+  if (d > 0) return `${d} 天 ${h} 小时 ${m} 分钟 ${ss} 秒`;
+  if (h > 0) return `${h} 小时 ${m} 分钟 ${ss} 秒`;
+  if (m > 0) return `${m} 分钟 ${ss} 秒`;
+  return `${s} 秒`;
 }
 
 function uptimeStart(since: string): number {
@@ -65,7 +68,7 @@ function uptimeStart(since: string): number {
 export function formatUptime(since: string): string {
   const start = uptimeStart(since);
   if (!Number.isFinite(start)) return '';
-  return uptimeSpan(Math.max(0, Math.floor((Date.now() - start) / 60000)));
+  return uptimeSpan(Math.max(0, Math.floor((Date.now() - start) / 1000)));
 }
 
 /** 页脚用的运行时长片段，前面带分隔符 */
@@ -74,8 +77,8 @@ function uptimeText(settings: Settings): string {
   if (!since) return '';
   const start = uptimeStart(since);
   if (!Number.isFinite(start)) return '';
-  const mins = Math.max(0, Math.floor((Date.now() - start) / 60000));
-  return ` · <span class="uptime" data-since="${start}" title="安装于 ${esc(since)}">已运行 ${uptimeSpan(mins)}</span>`;
+  const sec = Math.max(0, Math.floor((Date.now() - start) / 1000));
+  return ` · <span class="uptime" data-since="${start}" title="安装于 ${esc(since)}">已运行 ${uptimeSpan(sec)}</span>`;
 }
 
 export function originOf(settings: Settings, url: URL): string {
@@ -182,7 +185,7 @@ ${opts.hideChrome ? '' : `<footer class="site-foot">
     </div>
   </div>
 </footer>`}
-<script src="/site.js?v=2" defer></script>
+<script src="/site.js?v=3" defer></script>
 </body>
 </html>`;
 }
