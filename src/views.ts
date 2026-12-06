@@ -17,6 +17,9 @@ export const DEFAULT_SETTINGS: Record<string, string> = {
   footer_note: 'Powered by NEXUS · Cloudflare Workers + D1 + R2',
   posts_per_page: '9',
   site_url: '',
+  media_storage: 'r2',
+  tg_bot_token: '',
+  tg_chat_id: '',
 };
 
 export type Settings = Record<string, string>;
@@ -101,7 +104,7 @@ ${canonical ? `<meta property="og:url" content="${esc(canonical)}">` : ''}
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="alternate" type="application/rss+xml" title="${esc(siteTitle)}" href="/rss.xml">
-<link rel="stylesheet" href="/assets/site.css?v=12">
+<link rel="stylesheet" href="/assets/site.css?v=16">
 <script src="/theme.js?v=2"></script>
 ${opts.head || ''}
 </head>

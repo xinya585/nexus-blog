@@ -41,7 +41,7 @@ function shell(
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#04060c">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/site.css?v=12">
+<link rel="stylesheet" href="/assets/site.css?v=16">
 <script src="/theme.js?v=2"></script>
 ${head}
 </head>
@@ -122,7 +122,7 @@ export function loginPage(settings: Settings, opts: { csrf: string; error?: stri
 <title>${opts.needsSetup ? '初始化' : '登录'} · ${esc(settings.site_title)}</title>
 <meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#04060c">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/assets/site.css?v=12">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/assets/site.css?v=16">
 <script src="/theme.js?v=2"></script>
 </head><body>${body}</body></html>`;
 }
@@ -396,12 +396,13 @@ export function mediaPage(
   media: MediaRow[],
   usage: number,
 ): string {
+  const tg = settings.media_storage === 'telegram' && settings.tg_bot_token && settings.tg_chat_id;
   const content = `
   <section class="panel panel-pad">
     <div class="panel-head"><h2>上传</h2><span class="note">${media.length} 个文件 · ${bytes(usage)}</span></div>
     <div class="dropzone" id="dropzone">
       <div class="big">拖拽文件到此处</div>
-      <div class="small">图片与视频，单文件上限 80 MB · 点击也可选择</div>
+      <div class="small">图片与视频，单文件上限 ${tg ? '20 MB · 存 Telegram' : '80 MB · 存 R2'} · 点击也可选择</div>
       <input type="file" id="file-input" multiple accept="image/*,video/*" hidden>
     </div>
     <div id="upload-status" class="mono" style="margin-top:10px;font-size:11px;color:var(--dim-2)"></div>
@@ -454,6 +455,33 @@ export function settingsPage(
         ${f('site_tagline', '首页主标题', { ph: '在边缘运行的博客内核' })}
         ${f('site_description', '站点描述', { rows: 3 })}
         ${f('site_url', '站点地址', { ph: 'https://blog.example.com', hint: '用于 RSS、sitemap 与分享链接，留空自动使用当前域名。', mono: true })}
+      </section>
+
+      <section class="panel panel-pad" style="margin-bottom:16px">
+        <div class="panel-head"><h2>媒体存储</h2><span class="note">R2 免费 10 GB</span></div>
+        <div class="field">
+          <label for="s-media_storage">存储位置</label>
+          <select class="select" id="s-media_storage" data-key="media_storage">
+            <option value="r2"${(settings.media_storage || 'r2') === 'r2' ? ' selected' : ''}>Cloudflare R2（默认）</option>
+            <option value="telegram"${settings.media_storage === 'telegram' ? ' selected' : ''}>Telegram 机器人</option>
+          </select>
+          <span class="hint">R2 容量吃紧时切到 Telegram：文件存进你自己的频道，不占 R2 空间。切换后新上传走新位置，已有文件仍可访问。</span>
+        </div>
+        <div id="tg-box" class="tg-box${settings.media_storage === 'telegram' ? '' : ' hidden'}">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+            ${f('tg_bot_token', 'Bot Token', { ph: '123456789:AA…', mono: true })}
+            ${f('tg_chat_id', 'Chat ID / 频道', { ph: '-1001234567890 或 @channel', mono: true })}
+          </div>
+          <div class="hint" style="margin-top:-4px">
+            ① 找 @BotFather 建机器人拿 Token；② 建一个频道或群，把机器人拉进去并设为管理员（有发消息权限）；
+            ③ 频道的 Chat ID 是 <span class="mono">-100</span> 开头的一串数字，公开频道也可填 <span class="mono">@用户名</span>。
+            单文件上限 20 MB（Telegram 机器人下载限制）。
+          </div>
+          <div style="display:flex;align-items:center;gap:12px;margin-top:10px;flex-wrap:wrap">
+            <button class="btn ghost sm" type="button" id="btn-tg-test">测试连接</button>
+            <span class="hint" id="tg-status">保存后可在媒体库上传测试</span>
+          </div>
+        </div>
       </section>
 
       <section class="panel panel-pad" style="margin-bottom:16px">

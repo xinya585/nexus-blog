@@ -15,6 +15,7 @@ import {
   type Settings,
 } from './views';
 import { esc, html, json, parsePagination, text, truncate } from './util';
+import { serveTelegramMedia } from './tg';
 
 const router = new Router();
 registerAdmin(router);
@@ -229,6 +230,12 @@ router.get('/media/*', async (ctx) => {
   const key = ctx.params['*'];
   if (!key) return text('not found', 404);
   const rangeHeader = ctx.req.headers.get('range');
+
+  if (key.startsWith('tg/')) {
+    const res = await serveTelegramMedia(ctx.env, key, rangeHeader);
+    return res || text('not found', 404);
+  }
+
   const object = await ctx.env.MEDIA.get(key, rangeHeader ? { range: ctx.req.headers } : undefined);
   if (!object) return text('not found', 404);
 

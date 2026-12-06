@@ -35,6 +35,9 @@ export interface MediaRow {
   width: number | null;
   height: number | null;
   created_at: string;
+  storage?: string;
+  external_id?: string | null;
+  message_id?: number | null;
 }
 
 export interface UserRow {

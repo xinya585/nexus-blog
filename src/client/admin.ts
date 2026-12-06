@@ -483,6 +483,42 @@ function mountSettings(): void {
     });
   }
 
+  /* 媒体存储：Telegram 相关字段显隐 + 连接测试 */
+  const storageSel = document.getElementById('s-media_storage') as HTMLSelectElement | null;
+  const tgBox = document.getElementById('tg-box');
+  if (storageSel && tgBox) {
+    const sync = (): void => tgBox.classList.toggle('hidden', storageSel.value !== 'telegram');
+    storageSel.addEventListener('change', sync);
+    sync();
+  }
+  document.getElementById('btn-tg-test')?.addEventListener('click', async () => {
+    const token = (document.getElementById('s-tg_bot_token') as HTMLInputElement | null)?.value.trim() || '';
+    const chat = (document.getElementById('s-tg_chat_id') as HTMLInputElement | null)?.value.trim() || '';
+    const status = document.getElementById('tg-status');
+    const setStatus = (msg: string, ok: boolean): void => {
+      if (!status) return;
+      status.textContent = msg;
+      status.classList.toggle('ok', ok);
+      status.classList.toggle('err', !ok);
+    };
+    if (!token || !chat) {
+      setStatus('先填写 Bot Token 和 Chat ID', false);
+      return;
+    }
+    setStatus('连接中…', true);
+    try {
+      const res = await api<{ ok: boolean; bot?: string; chat?: string; error?: string }>('/api/admin/tg/test', {
+        method: 'POST',
+        body: JSON.stringify({ token, chat }),
+      });
+      setStatus(`连接正常：${res.bot || 'bot'} → ${res.chat || chat}`, true);
+      toast('Telegram 连接正常');
+    } catch (err) {
+      setStatus((err as Error).message, false);
+      toast((err as Error).message, 'err');
+    }
+  });
+
   document.getElementById('btn-save-username')?.addEventListener('click', async () => {
     const nameEl = document.getElementById('acct-name') as HTMLInputElement | null;
     const pwEl = document.getElementById('pw-old') as HTMLInputElement | null;

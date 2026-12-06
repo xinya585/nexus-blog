@@ -2,6 +2,7 @@ import type { Router, Ctx } from './router';
 import type { Env, PostRow, MediaRow } from './env';
 import * as A from './auth';
 import { DEFAULT_SETTINGS, loadSettings, type Settings } from './views';
+import { tgConfig, tgSendDocument, tgDeleteMessage, tgSelfCheck, TG_MAX_BYTES, type TgConfig } from './tg';
 import * as V from './admin-views';
 import { renderMarkdown, excerptFrom, readingTime } from './markdown';
 import {
@@ -464,8 +465,12 @@ export function registerAdmin(r: Router): void {
     const csrf = ctx.req.headers.get('x-csrf');
     if (!A.checkCsrf(ctx.req, csrf)) return json({ ok: false, error: 'csrf' }, 403);
 
+    const settings = await loadSettings(ctx.env);
+    const useTelegram = settings.media_storage === 'telegram' && !!tgConfig(settings);
+    const limit = useTelegram ? TG_MAX_BYTES : MAX_UPLOAD;
+
     const declared = Number(ctx.req.headers.get('content-length') || 0);
-    if (declared > MAX_UPLOAD + 1024 * 64) return bad('文件太大（上限 80 MB）', 413);
+    if (declared > limit + 1024 * 64) return bad(`文件太大（上限 ${fmtBytes(limit)}）`, 413);
 
     let file: File | null = null;
     try {
@@ -479,10 +484,39 @@ export function registerAdmin(r: Router): void {
     const mime = (file.type || '').toLowerCase();
     const ext = MIME_EXT[mime] || (file.name.split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g, '');
     if (!mime.startsWith('image/') && !mime.startsWith('video/')) return bad('只支持图片与视频');
-    if (file.size > MAX_UPLOAD) return bad('文件太大（上限 80 MB）', 413);
+    if (file.size > limit) return bad(`文件太大（上限 ${fmtBytes(limit)}）`, 413);
 
     const now = new Date();
-    const key = `${now.getUTCFullYear()}/${String(now.getUTCMonth() + 1).padStart(2, '0')}/${crypto.randomUUID()}.${ext || 'bin'}`;
+    const dir = `${now.getUTCFullYear()}/${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
+
+    if (useTelegram) {
+      const cfg = tgConfig(settings)!;
+      let sent: Awaited<ReturnType<typeof tgSendDocument>>;
+      try {
+        sent = await tgSendDocument(cfg, file);
+      } catch (err) {
+        return json({ ok: false, error: (err as Error).message }, 502);
+      }
+      const key = `tg/${dir}/${crypto.randomUUID()}.${ext || 'bin'}`;
+      const res = await ctx.env.DB.prepare(
+        "INSERT INTO media (key, filename, mime, size, storage, external_id, message_id, created_at) VALUES (?, ?, ?, ?, 'telegram', ?, ?, datetime('now'))",
+      )
+        .bind(key, file.name.slice(0, 160) || key.split('/').pop(), mime, sent.size || file.size, sent.fileId, sent.messageId)
+        .run();
+
+      return json({
+        ok: true,
+        id: Number(res.meta.last_row_id),
+        key,
+        url: `/media/${key}`,
+        mime,
+        size: sent.size || file.size,
+        humanSize: fmtBytes(sent.size || file.size),
+        storage: 'telegram',
+      });
+    }
+
+    const key = `${dir}/${crypto.randomUUID()}.${ext || 'bin'}`;
     await ctx.env.MEDIA.put(key, file.stream(), {
       httpMetadata: { contentType: mime || 'application/octet-stream' },
       customMetadata: { filename: file.name.slice(0, 120) },
@@ -501,7 +535,27 @@ export function registerAdmin(r: Router): void {
       mime,
       size: file.size,
       humanSize: fmtBytes(file.size),
+      storage: 'r2',
     });
+  });
+
+  /* Telegram 配置自检：把表单里的 token / chat 传进来，未保存也能测 */
+  r.post('/api/admin/tg/test', async (ctx) => {
+    const blocked = await apiGuard(ctx);
+    if (blocked) return blocked;
+    const body = await readJson<{ token?: string; chat?: string }>(ctx.req);
+    if (!body) return bad('invalid json');
+    const cfg: TgConfig | null = tgConfig({
+      tg_bot_token: body.token || '',
+      tg_chat_id: body.chat || '',
+    } as Settings);
+    if (!cfg) return bad('先填写 Bot Token 和 Chat ID');
+    try {
+      const info = await tgSelfCheck(cfg);
+      return json({ ok: true, ...info });
+    } catch (err) {
+      return json({ ok: false, error: (err as Error).message }, 502);
+    }
   });
 
   r.get('/api/admin/media', async (ctx) => {
@@ -517,10 +571,22 @@ export function registerAdmin(r: Router): void {
     if (!Number.isFinite(id)) return bad('bad id');
     const row = await ctx.env.DB.prepare('SELECT * FROM media WHERE id = ?').bind(id).first<MediaRow>();
     if (!row) return bad('not found', 404);
-    try {
-      await ctx.env.MEDIA.delete(row.key);
-    } catch {
-      /* the object may already be gone */
+    if (row.storage === 'telegram') {
+      const settings = await loadSettings(ctx.env);
+      const cfg = tgConfig(settings);
+      if (cfg && row.message_id) {
+        try {
+          await tgDeleteMessage(cfg, row.message_id);
+        } catch {
+          /* 消息可能已被手动删掉 */
+        }
+      }
+    } else {
+      try {
+        await ctx.env.MEDIA.delete(row.key);
+      } catch {
+        /* the object may already be gone */
+      }
     }
     await ctx.env.DB.prepare('DELETE FROM media WHERE id = ?').bind(id).run();
     return json({ ok: true });
