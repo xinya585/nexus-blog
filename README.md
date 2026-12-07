@@ -120,7 +120,20 @@ src/
 migrations/       D1 结构
 public/           静态资源（构建产物在 public/assets）
 scripts/build.mjs esbuild 打包脚本
+scripts/covers.mjs 封面生成（HTML 模板 → 无头浏览器截图，1600×900）
 ```
+
+### 封面生成
+
+18 张系列封面由 `scripts/covers.mjs` 统一产出：一份数据表（标题、副标、技术标签、图形类型）驱动同一套模板，所有元素居中排列在画布中央 1180×700 的安全区内，这样首页大图、列表卡片、文章详情三种容器裁切都不会伤到主体。
+
+```bash
+npm run covers                 # 输出到 .covers-out/（HTML + PNG）
+npm run covers -- ./covers     # 指定输出目录
+EDGE_PATH="/path/to/msedge" npm run covers   # 浏览器不在默认位置时
+```
+
+只想要模板不截图，追加 `-- --no-render`。生成的图上传到图床后，把地址填进文章后台的「封面」即可。
 
 ## 配置项
 

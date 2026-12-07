@@ -6,6 +6,7 @@
   "description": "A self-hosted, edge-native blog engine on Cloudflare Workers + D1 + R2.",
   "scripts": {
     "build": "node scripts/build.mjs",
+    "covers": "node scripts/covers.mjs",
     "dev": "npm run build && wrangler dev",
     "deploy": "npm run build && wrangler deploy",
     "typecheck": "tsc --noEmit",
