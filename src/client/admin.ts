@@ -294,7 +294,9 @@ function mountEditor(): void {
   coverEl.addEventListener('input', syncCover);
 
   /* save */
-  async function save(status: 'draft' | 'published'): Promise<void> {
+  let saving = false;
+  async function save(status: 'draft' | 'published', trigger?: HTMLButtonElement): Promise<void> {
+    if (saving) return;
     const title = titleEl.value.trim();
     if (!title) {
       toast('标题不能为空', 'err');
@@ -311,6 +313,13 @@ function mountEditor(): void {
       status,
       category_id: categoryEl && categoryEl.value ? Number(categoryEl.value) : null,
     };
+    const originalText = trigger ? trigger.textContent : '';
+    saving = true;
+    if (trigger) {
+      trigger.disabled = true;
+      trigger.setAttribute('aria-busy', 'true');
+      trigger.textContent = status === 'published' ? '发布中…' : '保存中…';
+    }
     try {
       const res = data.id
         ? await api<{ id: number; slug: string }>(`/api/admin/posts/${data.id}`, {
@@ -329,11 +338,18 @@ function mountEditor(): void {
       }
     } catch (err) {
       toast((err as Error).message, 'err');
+    } finally {
+      saving = false;
+      if (trigger) {
+        trigger.disabled = false;
+        trigger.removeAttribute('aria-busy');
+        trigger.textContent = originalText;
+      }
     }
   }
 
   document.querySelectorAll<HTMLButtonElement>('[data-status]').forEach((btn) => {
-    btn.addEventListener('click', () => save(btn.dataset.status === 'published' ? 'published' : 'draft'));
+    btn.addEventListener('click', () => save(btn.dataset.status === 'published' ? 'published' : 'draft', btn));
   });
 
   document.addEventListener('keydown', (e) => {
@@ -438,6 +454,66 @@ function mountMedia(): void {
 
 /* -------------------------------------------------------------- settings */
 
+interface BrandImageField {
+  inputId: string;
+  previewId: string;
+  uploadId: string;
+  pickId: string;
+  resetId: string;
+  fallback: string;
+  label: string;
+  maxMB?: number;
+}
+
+function mountBrandImage(field: BrandImageField): void {
+  const input = document.getElementById(field.inputId) as HTMLInputElement | null;
+  const img = document.getElementById(field.previewId) as HTMLImageElement | null;
+  if (!input || !img) return;
+
+  const setUrl = (url: string): void => {
+    input.value = url;
+    img.src = url || field.fallback;
+  };
+
+  input.addEventListener('input', () => {
+    img.src = input.value.trim() || field.fallback;
+  });
+
+  document.getElementById(field.uploadId)?.addEventListener('click', async () => {
+    const file = await chooseFile('image/*');
+    if (!file) return;
+    const maxMB = field.maxMB || 1;
+    if (file.size > maxMB * 1024 * 1024) {
+      toast(`${field.label}建议小于 ${maxMB} MB`, 'err');
+      return;
+    }
+    try {
+      toast('上传中…');
+      const res = await uploadFile(file);
+      setUrl(res.url);
+      toast(`${field.label}已上传，点「保存设置」生效`);
+    } catch (err) {
+      toast((err as Error).message, 'err');
+    }
+  });
+
+  document.getElementById(field.pickId)?.addEventListener('click', () => {
+    pickMedia((item) => {
+      if (!item.mime.startsWith('image/')) {
+        toast('请选择图片文件', 'err');
+        return;
+      }
+      setUrl('/media/' + item.key);
+      toast(`${field.label}已选择，点「保存设置」生效`);
+    });
+  });
+
+  document.getElementById(field.resetId)?.addEventListener('click', () => {
+    setUrl('');
+    toast(`已恢复默认${field.label}，点「保存设置」生效`);
+  });
+}
+
 function mountSettings(): void {
   const saveBtn = document.getElementById('btn-save-settings');
   if (!saveBtn) return;
@@ -453,6 +529,26 @@ function mountSettings(): void {
     } catch (err) {
       toast((err as Error).message, 'err');
     }
+  });
+
+  /* 品牌 Logo / 浏览器图标 */
+  mountBrandImage({
+    inputId: 's-logo_url',
+    previewId: 'logo-preview-img',
+    uploadId: 'btn-logo-upload',
+    pickId: 'btn-logo-pick',
+    resetId: 'btn-logo-reset',
+    fallback: '/favicon.svg',
+    label: 'Logo',
+  });
+  mountBrandImage({
+    inputId: 's-favicon_url',
+    previewId: 'favicon-preview-img',
+    uploadId: 'btn-favicon-upload',
+    pickId: 'btn-favicon-pick',
+    resetId: 'btn-favicon-reset',
+    fallback: '/favicon.svg',
+    label: '浏览器图标',
   });
 
   /* 头像上传 */
@@ -558,6 +654,214 @@ function mountSettings(): void {
     } catch (err) {
       toast((err as Error).message, 'err');
     }
+  });
+}
+
+/* --------------------------------------------------------- about editor */
+
+interface AboutImage {
+  start: number;
+  end: number;
+  alt: string;
+  url: string;
+  title: string;
+  raw: string;
+}
+
+const ABOUT_IMAGE_RE = /!\[([^\]\n]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g;
+
+function parseAboutImage(raw: string): { alt: string; url: string; title: string; raw: string } | null {
+  const match = /^\s*!\[([^\]\n]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)\s*$/.exec(raw);
+  if (!match) return null;
+  return {
+    alt: match[1],
+    url: match[2],
+    title: match[3] || '',
+    raw: raw.trim(),
+  };
+}
+
+function imageMeta(title: string): { width: string; align: '' | 'left' | 'center' | 'right'; caption: string } {
+  let width = '';
+  let align: '' | 'left' | 'center' | 'right' = '';
+  const caption: string[] = [];
+  for (const part of title.trim().split(/\s+/).filter(Boolean)) {
+    const size = /^(?:width|w)=(\d{1,4})(%|px)?$/i.exec(part);
+    if (size) {
+      const value = Number(size[1]);
+      const percent = size[2] === '%';
+      if (percent ? value >= 1 && value <= 100 : value >= 1 && value <= 2400) {
+        width = percent ? `${value}%` : String(value);
+        continue;
+      }
+    }
+    const side = /^(?:align|a)=(left|center|right)$/i.exec(part);
+    if (side) {
+      align = side[1].toLowerCase() as typeof align;
+      continue;
+    }
+    caption.push(part);
+  }
+  return { width, align, caption: caption.join(' ') };
+}
+
+function imageTitle(caption: string, width: string, align: string): string {
+  return [caption, width ? `width=${width}` : '', align ? `align=${align}` : ''].filter(Boolean).join(' ');
+}
+
+function mountAboutEditor(): void {
+  const editor = document.getElementById('about-editor') as HTMLElement | null;
+  const area = document.getElementById('s-about_md') as HTMLTextAreaElement | null;
+  if (!editor || !area) return;
+
+  const pane = document.getElementById('about-preview-pane') as HTMLElement | null;
+  const size = document.getElementById('about-img-size') as HTMLSelectElement | null;
+  const previewBtn = document.getElementById('about-preview-toggle') as HTMLButtonElement | null;
+  const alignButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-about-align]'));
+  let currentAlign: 'left' | 'center' | 'right' = 'center';
+
+  function markInput(): void {
+    area.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  function findImage(): AboutImage | null {
+    const text = area.value;
+    const start = area.selectionStart;
+    const end = area.selectionEnd;
+
+    if (start !== end) {
+      const selected = text.slice(start, end);
+      const parsed = parseAboutImage(selected);
+      if (!parsed) return null;
+      const pad = selected.length - selected.trimStart().length;
+      return { ...parsed, start: start + pad, end: start + pad + parsed.raw.length };
+    }
+
+    for (const match of text.matchAll(ABOUT_IMAGE_RE)) {
+      const index = match.index ?? 0;
+      if (start >= index && start <= index + match[0].length) {
+        const parsed = parseAboutImage(match[0]);
+        if (parsed) return { ...parsed, start: index, end: index + match[0].length };
+      }
+    }
+    return null;
+  }
+
+  function updateImage(kind: 'width' | 'align', value: string): boolean {
+    const target = findImage();
+    if (!target) return false;
+    const meta = imageMeta(target.title);
+    if (kind === 'width') meta.width = value;
+    else if (value === 'left' || value === 'center' || value === 'right') meta.align = value;
+
+    const title = imageTitle(meta.caption, meta.width, meta.align).replace(/"/g, '');
+    const next = `![${target.alt}](${target.url}${title ? ` "${title}"` : ''})`;
+    area.setRangeText(next, target.start, target.end, 'select');
+    area.focus();
+    markInput();
+    return true;
+  }
+
+  function insertImage(url: string, alt: string): void {
+    showEdit();
+    const width = size?.value && size.value !== 'auto' ? size.value : '';
+    const title = imageTitle('', width, currentAlign);
+    const token = `![${alt.replace(/[\[\]]/g, '')}](${url}${title ? ` "${title}"` : ''})`;
+    const text = area.value;
+    const start = area.selectionStart;
+    const end = area.selectionEnd;
+    const before = text.slice(0, start);
+    const after = text.slice(end);
+    const prefix = before && !before.endsWith('\n') ? '\n' : '';
+    const suffix = after && !after.startsWith('\n') ? '\n' : '';
+    const tokenStart = start + prefix.length;
+    area.setRangeText(`${prefix}${token}${suffix}`, start, end, 'end');
+    area.setSelectionRange(tokenStart, tokenStart + token.length);
+    area.focus();
+    markInput();
+  }
+
+  document.getElementById('about-insert-image')?.addEventListener('click', async () => {
+    const file = await chooseFile('image/*');
+    if (!file) return;
+    try {
+      toast(`上传中… ${humanSize(file.size)}`);
+      const res = await uploadFile(file);
+      insertImage(res.url, file.name.replace(/\.[^.]+$/, ''));
+      toast('图片已插入');
+    } catch (err) {
+      toast((err as Error).message, 'err');
+    }
+  });
+
+  document.getElementById('about-pick-image')?.addEventListener('click', () => {
+    pickMedia((item) => {
+      if (!item.mime.startsWith('image/')) {
+        toast('请选择图片文件', 'err');
+        return;
+      }
+      insertImage(`/media/${item.key}`, item.filename.replace(/\.[^.]+$/, ''));
+      toast('图片已插入');
+    });
+  });
+
+  size?.addEventListener('change', () => {
+    const value = size.value === 'auto' ? '' : size.value;
+    if (updateImage('width', value)) toast('图片宽度已更新');
+    else toast(value ? `后续插入图片宽度：${size.options[size.selectedIndex]?.text || value}` : '后续插入图片使用原图宽度');
+  });
+
+  function setAlign(value: 'left' | 'center' | 'right'): void {
+    currentAlign = value;
+    alignButtons.forEach((btn) => {
+      const on = btn.dataset.aboutAlign === value;
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-pressed', String(on));
+    });
+  }
+
+  alignButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const value = btn.dataset.aboutAlign as 'left' | 'center' | 'right';
+      if (!value) return;
+      setAlign(value);
+      if (updateImage('align', value)) toast(`图片已${btn.textContent || '对齐'}`);
+      else toast(`后续插入图片${btn.textContent || '对齐'}`);
+    });
+  });
+
+  function showEdit(): void {
+    editor.dataset.mode = 'edit';
+    pane?.classList.remove('on');
+    if (previewBtn) {
+      previewBtn.textContent = '预览';
+      previewBtn.setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  async function showPreview(): Promise<void> {
+    if (!pane) return;
+    editor.dataset.mode = 'preview';
+    pane.classList.add('on');
+    if (previewBtn) {
+      previewBtn.textContent = '返回编辑';
+      previewBtn.setAttribute('aria-expanded', 'true');
+    }
+    pane.innerHTML = '<p class="empty-preview">预览生成中…</p>';
+    try {
+      const res = await api<{ html: string }>('/api/admin/preview', {
+        method: 'POST',
+        body: JSON.stringify({ markdown: area.value }),
+      });
+      pane.innerHTML = res.html || '<p class="empty-preview">还没有内容。</p>';
+    } catch (err) {
+      pane.innerHTML = `<p class="empty-preview">预览生成失败：${(err as Error).message}</p>`;
+    }
+  }
+
+  previewBtn?.addEventListener('click', () => {
+    if (editor.dataset.mode === 'preview') showEdit();
+    else void showPreview();
   });
 }
 
@@ -667,6 +971,7 @@ function boot(): void {
   mountEditor();
   mountMedia();
   mountSettings();
+  mountAboutEditor();
   mountCategories();
 }
 

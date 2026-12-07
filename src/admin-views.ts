@@ -1,6 +1,6 @@
 import type { PostRow, MediaRow } from './env';
 import type { Settings } from './views';
-import { logo } from './views';
+import { faviconHref, logoMark, themeSwitch } from './views';
 import { bytes, esc, formatDate } from './util';
 
 const ICON = {
@@ -14,6 +14,11 @@ const ICON = {
   plus: '<svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   lock: '<svg class="i" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>',
 };
+
+function faviconTag(settings: Settings): string {
+  const href = faviconHref(settings);
+  return `<link rel="icon" href="${esc(href)}"${/\.svg(?:[?#].*)?$/i.test(href) ? ' type="image/svg+xml"' : ''}>`;
+}
 
 function shell(
   settings: Settings,
@@ -40,15 +45,15 @@ function shell(
 <meta name="robots" content="noindex,nofollow">
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#04060c">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/site.css?v=18">
+${faviconTag(settings)}
+<link rel="stylesheet" href="/assets/site.css?v=45">
 <script src="/theme.js?v=2"></script>
 ${head}
 </head>
 <body>
 <div class="admin">
   <aside class="side">
-    <a class="brand" href="/admin">${logo(26)}<b style="font-size:14px">${esc(settings.site_title)}</b></a>
+    <a class="brand" href="/admin">${logoMark(settings, 26)}<b style="font-size:14px">${esc(settings.site_title)}</b></a>
     <div class="side-label">工作台</div>
     ${nav
       .map(
@@ -57,11 +62,7 @@ ${head}
       )
       .join('')}
     <div class="side-bottom">
-      <div class="theme-switch" role="group" aria-label="主题模式">
-        <button type="button" data-theme-set="dark" aria-pressed="false" title="深色">黑</button>
-        <button type="button" data-theme-set="light" aria-pressed="false" title="浅色">白</button>
-        <button type="button" data-theme-set="auto" aria-pressed="false" title="跟随系统">自动</button>
-      </div>
+      ${themeSwitch()}
       <a class="side-link" href="/" target="_blank" rel="noopener">${ICON.out}<span>查看站点</span></a>
       <div class="side-user"><span class="avatar">${esc((user.name || 'A').slice(0, 1).toUpperCase())}</span><span>${esc(user.email)}</span></div>
       <form method="post" action="/admin/logout" style="margin:0">
@@ -83,7 +84,7 @@ ${head}
   </main>
 </div>
 <div class="toast-wrap" id="toasts"></div>
-<script src="/assets/admin.js?v=1" defer></script>
+<script src="/assets/admin.js?v=4" defer></script>
 </body>
 </html>`;
 }
@@ -91,7 +92,7 @@ ${head}
 export function loginPage(settings: Settings, opts: { csrf: string; error?: string; needsSetup: boolean }): string {
   const body = `<div class="auth-wrap">
   <div class="auth-card panel corner">
-    <a class="brand" href="/" style="text-decoration:none">${logo(34)}<b>${esc(settings.site_title)}</b></a>
+    <a class="brand" href="/" style="text-decoration:none">${logoMark(settings, 34)}<b>${esc(settings.site_title)}</b></a>
     <h1>${opts.needsSetup ? '初始化站点' : '控制台登录'}</h1>
     <p class="sub">${opts.needsSetup ? '还没有管理员账号，先创建一个。' : '只有站点所有者可以进入后台。'}</p>
     ${opts.error ? `<div class="toast err" style="margin-bottom:14px;animation:none">${esc(opts.error)}</div>` : ''}
@@ -109,11 +110,7 @@ export function loginPage(settings: Settings, opts: { csrf: string; error?: stri
       </div>
       <button class="btn primary block" type="submit">${opts.needsSetup ? '创建并进入' : '进入控制台'}</button>
     </form>
-    <div class="theme-switch" role="group" aria-label="主题模式" style="margin:18px auto 0;display:flex;width:max-content">
-      <button type="button" data-theme-set="dark" aria-pressed="false" title="深色">黑</button>
-      <button type="button" data-theme-set="light" aria-pressed="false" title="浅色">白</button>
-      <button type="button" data-theme-set="auto" aria-pressed="false" title="跟随系统">自动</button>
-    </div>
+    ${themeSwitch('margin:18px auto 0;display:flex;width:max-content')}
     <div class="auth-foot">NEXUS · 边缘原生博客引擎</div>
   </div>
 </div>`;
@@ -122,7 +119,7 @@ export function loginPage(settings: Settings, opts: { csrf: string; error?: stri
 <title>${opts.needsSetup ? '初始化' : '登录'} · ${esc(settings.site_title)}</title>
 <meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#04060c">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/assets/site.css?v=18">
+${faviconTag(settings)}<link rel="stylesheet" href="/assets/site.css?v=45">
 <script src="/theme.js?v=2"></script>
 </head><body>${body}</body></html>`;
 }
@@ -420,7 +417,8 @@ export function editorPage(
 
       <div class="panel side-card">
         <h3>其他</h3>
-        <label class="switch" style="margin-bottom:12px"><input type="checkbox" id="f-featured"${data.featured ? ' checked' : ''}> 置顶推荐</label>
+        <label class="switch" style="margin-bottom:8px"><input type="checkbox" id="f-featured"${data.featured ? ' checked' : ''}> 置顶推荐</label>
+        <div style="margin:0 0 14px;color:var(--dim-2);font-size:12px;line-height:1.6">开启后显示在首页顶部推荐位，并带「置顶推荐」标签；全站只保留一篇置顶，开启这篇会自动取消其他文章。</div>
         ${post ? `<button class="btn danger sm block" type="button" id="btn-delete">删除这篇文章</button>` : ''}
       </div>
     </aside>
@@ -494,7 +492,7 @@ export function settingsPage(
     </div>`;
 
   const content = `
-  <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,320px);gap:16px" class="dash-grid">
+  <div class="settings-grid">
     <div>
       <section class="panel panel-pad" style="margin-bottom:16px">
         <div class="panel-head"><h2>站点信息</h2></div>
@@ -502,6 +500,40 @@ export function settingsPage(
         ${f('site_tagline', '首页主标题', { ph: '在边缘运行的博客内核' })}
         ${f('site_description', '站点描述', { rows: 3 })}
         ${f('site_url', '站点地址', { ph: 'https://blog.example.com', hint: '用于 RSS、sitemap 与分享链接，留空自动使用当前域名。', mono: true })}
+      </section>
+
+      <section class="panel panel-pad" style="margin-bottom:16px">
+        <div class="panel-head"><h2>品牌 Logo</h2><span class="note">页头 / 登录页 / 后台</span></div>
+        <div class="field">
+          <label for="s-logo_url">站点 Logo</label>
+          <div class="logo-field">
+            <div class="logo-preview"><img id="logo-preview-img" src="${esc(settings.logo_url || '/favicon.svg')}" alt="当前 Logo"></div>
+            <div class="logo-ops">
+              <div class="logo-actions">
+                <button class="btn ghost sm" type="button" id="btn-logo-upload">上传 Logo</button>
+                <button class="btn ghost sm" type="button" id="btn-logo-pick">媒体库</button>
+                <button class="btn ghost sm" type="button" id="btn-logo-reset">恢复默认</button>
+              </div>
+              <input class="input" id="s-logo_url" data-key="logo_url" value="${esc(settings.logo_url || '')}" placeholder="/media/2026/12/..." style="font-family:var(--mono);font-size:12px">
+              <span class="hint">建议 SVG 或透明 PNG；正方形图标或横版字标都可以。页头按 30px 高度显示，留空使用默认 NEXUS 图标。上传或选择后点「保存设置」生效。</span>
+            </div>
+          </div>
+        </div>
+        <div class="field" style="margin-bottom:0">
+          <label for="s-favicon_url">浏览器图标</label>
+          <div class="logo-field">
+            <div class="logo-preview sm"><img id="favicon-preview-img" src="${esc(settings.favicon_url || '/favicon.svg')}" alt="当前浏览器图标"></div>
+            <div class="logo-ops">
+              <div class="logo-actions">
+                <button class="btn ghost sm" type="button" id="btn-favicon-upload">上传图标</button>
+                <button class="btn ghost sm" type="button" id="btn-favicon-pick">媒体库</button>
+                <button class="btn ghost sm" type="button" id="btn-favicon-reset">恢复默认</button>
+              </div>
+              <input class="input" id="s-favicon_url" data-key="favicon_url" value="${esc(settings.favicon_url || '')}" placeholder="/media/2026/12/..." style="font-family:var(--mono);font-size:12px">
+              <span class="hint">显示在浏览器标签页；建议 64×64 或 128×128 的 SVG / PNG，留空使用默认图标。上传或选择后点「保存设置」生效。</span>
+            </div>
+          </div>
+        </div>
       </section>
 
       <section class="panel panel-pad" style="margin-bottom:16px">
@@ -544,7 +576,7 @@ export function settingsPage(
                 <button class="btn ghost sm" type="button" id="btn-avatar">上传头像</button>
                 <button class="btn ghost sm" type="button" id="btn-avatar-reset">恢复默认</button>
               </div>
-              <span class="hint">不设置时使用站点 Logo。建议正方形图片，1 MB 以内。</span>
+              <span class="hint">不设置时使用默认 NEXUS 头像。建议正方形图片，1 MB 以内。</span>
             </div>
           </div>
           <input type="hidden" id="s-avatar_url" data-key="avatar_url" value="${esc(settings.avatar_url || '')}">
@@ -557,10 +589,47 @@ export function settingsPage(
       </section>
 
       <section class="panel panel-pad">
-        <div class="panel-head"><h2>关于页面</h2><span class="note">Markdown</span></div>
-        ${f('about_md', '内容', { rows: 10, ph: '支持 Markdown…' })}
+        <div class="panel-head"><h2>关于页面</h2><span class="note">Markdown + 图片</span></div>
+        <div class="field">
+          <label for="s-about_md">内容</label>
+          <div class="about-editor" id="about-editor" data-mode="edit">
+            <div class="editor-toolbar about-toolbar">
+              <button class="btn ghost sm" type="button" id="about-insert-image">插入图片</button>
+              <button class="btn ghost sm" type="button" id="about-pick-image">媒体库</button>
+              <span class="about-sep" aria-hidden="true"></span>
+              <label class="about-label" for="about-img-size">宽度</label>
+              <select class="select about-size" id="about-img-size" aria-label="图片宽度">
+                <option value="auto">原图</option>
+                <option value="100%">100%</option>
+                <option value="75%">75%</option>
+                <option value="50%">50%</option>
+                <option value="25%">25%</option>
+                <option value="800">800px</option>
+                <option value="640">640px</option>
+                <option value="480">480px</option>
+                <option value="320">320px</option>
+              </select>
+              <div class="about-seg" role="group" aria-label="图片对齐">
+                <button type="button" data-about-align="left" aria-pressed="false">靠左</button>
+                <button type="button" data-about-align="center" class="on" aria-pressed="true">居中</button>
+                <button type="button" data-about-align="right" aria-pressed="false">靠右</button>
+              </div>
+              <span class="spacer"></span>
+              <button class="btn ghost sm" type="button" id="about-preview-toggle" aria-expanded="false">预览</button>
+            </div>
+            <div class="about-edit-pane" id="about-edit-pane">
+              <textarea class="textarea" id="s-about_md" data-key="about_md" rows="16" placeholder="支持 Markdown；插入图片后可设置宽度与对齐。">${esc(settings.about_md || '')}</textarea>
+            </div>
+            <div class="about-preview-pane prose" id="about-preview-pane" aria-live="polite"></div>
+          </div>
+          <span class="hint">插入图片后可先在编辑区选中该图片，再调整宽度或对齐；图片语法为 <span class="mono">![说明](图片地址 "width=640 align=center")</span>。</span>
+        </div>
         ${f('footer_note', '页脚说明')}
-        ${f('posts_per_page', '每页文章数', { ph: '9' })}
+      </section>
+
+      <section class="panel panel-pad">
+        <div class="panel-head"><h2>文章列表</h2><span class="note">/posts</span></div>
+        ${f('posts_per_page', '每页文章数', { ph: '9', hint: '控制前台 /posts 列表每页显示的文章数，范围 1–36；首页大卡片和后台文章列表不受影响。' })}
       </section>
     </div>
 

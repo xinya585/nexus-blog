@@ -42,12 +42,17 @@ router.get('/', async (ctx) => {
   const catAgg = await env.DB.prepare(`SELECT COUNT(*) AS n FROM categories`).first<{ n: number }>();
 
   // 首页只展示一条置顶 + 六张卡片，完整列表交给 /posts
+  const featured = await env.DB.prepare(
+    `SELECT * FROM posts WHERE status = 'published' AND featured = 1
+      ORDER BY COALESCE(published_at, created_at) DESC LIMIT 1`,
+  ).first<PostRow>();
   const posts = await publishedPosts(env, 7, 0);
   const total = Number(agg?.total || 0);
 
   const body = homePage(settings, url, {
     posts,
-    latest: posts[0] || null,
+    latest: featured || posts[0] || null,
+    featured: featured || null,
     totalPosts: total,
     categoryCount: Number(catAgg?.n || 0),
     lastUpdated: agg?.updated || null,
@@ -59,7 +64,8 @@ router.get('/', async (ctx) => {
 router.get('/posts', async (ctx) => {
   const { env, url } = ctx;
   const settings = await loadSettings(env);
-  const { page, size, offset } = parsePagination(url, 12, 36);
+  const perPage = Math.min(36, Math.max(1, parseInt(settings.posts_per_page || '12', 10) || 12));
+  const { page, size, offset } = parsePagination(url, perPage, 36);
 
   const { results: catRows } = await env.DB.prepare(
     `SELECT c.id, c.name, COUNT(p.id) AS n FROM categories c

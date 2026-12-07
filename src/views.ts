@@ -6,6 +6,8 @@ export const DEFAULT_SETTINGS: Record<string, string> = {
   site_title: 'NEXUS',
   site_tagline: '在边缘运行的博客内核',
   site_description: '一个跑在 Cloudflare Workers 上的自托管博客。',
+  logo_url: '',
+  favicon_url: '',
   author_name: 'admin',
   author_bio: '',
   avatar_url: '',
@@ -124,6 +126,20 @@ const ICON = {
   lock: '<svg class="i" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>',
 };
 
+/* 主题切换：黑(月亮) / 白(太阳) / 自动(半明半暗圆) */
+const THEME_ICON: Record<string, string> = {
+  dark: '<svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.6 15.1A8.9 8.9 0 0 1 8.9 3.4a8.9 8.9 0 1 0 11.7 11.7Z"/></svg>',
+  light:
+    '<svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.6 1.6M17 17l1.6 1.6M18.6 5.4 17 7M7 17l-1.6 1.6"/></svg>',
+  auto: '<svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.2"/><path d="M12 3.8v16.4A8.2 8.2 0 0 0 12 3.8Z" fill="currentColor" stroke="none"/></svg>',
+};
+
+export function themeSwitch(style = ''): string {
+  const item = (mode: string, label: string) =>
+    `<button type="button" data-theme-set="${mode}" aria-pressed="false" title="${label}" aria-label="${label}">${THEME_ICON[mode]}</button>`;
+  return `<div class="theme-switch" role="group" aria-label="主题模式"${style ? ` style="${style}"` : ''}>${item('dark', '深色')}${item('light', '浅色')}${item('auto', '跟随系统')}</div>`;
+}
+
 export function logo(size = 30): string {
   return `<svg viewBox="0 0 32 32" width="${size}" height="${size}" aria-hidden="true">
     <defs><linearGradient id="nxg" x1="4" y1="2" x2="28" y2="30" gradientUnits="userSpaceOnUse">
@@ -131,6 +147,16 @@ export function logo(size = 30): string {
     <rect x="1" y="1" width="30" height="30" rx="8.5" fill="#070b14" stroke="url(#nxg)" stroke-width="1.4"/>
     <path d="M10 22.5V9.5l12 13V9.5" fill="none" stroke="url(#nxg)" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
   </svg>`;
+}
+
+export function logoMark(settings: Settings, size = 30): string {
+  const url = (settings.logo_url || '').trim();
+  if (!url) return logo(size);
+  return `<img class="brand-logo" src="${esc(url)}" alt="" style="height:${size}px;width:auto">`;
+}
+
+export function faviconHref(settings: Settings): string {
+  return (settings.favicon_url || '').trim() || '/favicon.svg';
 }
 
 /* ----------------------------------------------------------------- layout */
@@ -151,6 +177,7 @@ export interface LayoutOptions {
 export function layout(opts: LayoutOptions): string {
   const { settings, title, content, origin } = opts;
   const siteTitle = settings.site_title || 'NEXUS';
+  const favicon = faviconHref(settings);
   const fullTitle = opts.canonical === '/' ? `${siteTitle} · ${settings.site_tagline}` : `${title} · ${siteTitle}`;
   const description = opts.description || settings.site_description || '';
   const canonical = opts.canonical ? `${origin}${opts.canonical}` : '';
@@ -179,26 +206,22 @@ ${canonical ? `<link rel="canonical" href="${esc(canonical)}">` : ''}
 <meta property="og:description" content="${esc(truncate(description, 180))}">
 ${canonical ? `<meta property="og:url" content="${esc(canonical)}">` : ''}
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="${esc(favicon)}"${/\.svg(?:[?#].*)?$/i.test(favicon) ? ' type="image/svg+xml"' : ''}>
 <link rel="alternate" type="application/rss+xml" title="${esc(siteTitle)}" href="/rss.xml">
-<link rel="stylesheet" href="/assets/site.css?v=18">
+<link rel="stylesheet" href="/assets/site.css?v=45">
 <script src="/theme.js?v=2"></script>
 ${opts.head || ''}
 </head>
 <body class="${esc(opts.bodyClass || '')}">
 ${opts.hideChrome ? '' : `<header class="site-head">
   <div class="wrap nav">
-    <a class="brand" href="/">${logo(30)}<b>${esc(siteTitle)}</b><em>v0.1</em></a>
+    <a class="brand" href="/">${logoMark(settings, 30)}<b>${esc(siteTitle)}</b><em>v0.1</em></a>
     <nav class="nav-links">${nav}</nav>
     <form class="nav-search" action="/search" method="get" role="search">
       <input type="search" name="q" placeholder="搜索…" aria-label="搜索文章" autocomplete="off">
       <button type="submit" aria-label="搜索">${ICON.search}</button>
     </form>
-    <div class="theme-switch" role="group" aria-label="主题模式">
-      <button type="button" data-theme-set="dark" aria-pressed="false" title="深色">黑</button>
-      <button type="button" data-theme-set="light" aria-pressed="false" title="浅色">白</button>
-      <button type="button" data-theme-set="auto" aria-pressed="false" title="跟随系统">自动</button>
-    </div>
+    ${themeSwitch()}
   </div>
 </header>`}
 ${content}
@@ -212,7 +235,7 @@ ${opts.hideChrome ? '' : `<footer class="site-foot">
     </div>
   </div>
 </footer>`}
-<script src="/site.js?v=5" defer></script>
+<script src="/site.js?v=9" defer></script>
 </body>
 </html>`;
 }
@@ -253,6 +276,7 @@ export function pager(base: string, page: number, totalPages: number): string {
 export interface HomeData {
   posts: PostRow[];
   latest: PostRow | null;
+  featured: PostRow | null;
   totalPosts: number;
   categoryCount: number;
   lastUpdated: string | null;
@@ -264,7 +288,8 @@ const HOME_CARDS = 6;
 export function homePage(settings: Settings, url: URL, data: HomeData): string {
   const origin = originOf(settings, url);
   const siteTitle = settings.site_title || 'NEXUS';
-  const featured = data.latest;
+  const featured = data.featured || data.latest;
+  const pinned = !!data.featured;
   const rest = (featured ? data.posts.filter((p) => p.id !== featured.id) : data.posts).slice(0, HOME_CARDS);
   const storageLabel = `d1 + r2${settings.media_storage === 'telegram' ? ' + tg' : ''}`;
   const upStart = settings.installed_at ? uptimeStart(settings.installed_at) : NaN;
@@ -276,7 +301,7 @@ export function homePage(settings: Settings, url: URL, data: HomeData): string {
     ? `<div class="featured">
         <div class="fc-media">${featured.cover ? `<img src="${esc(featured.cover)}" alt="" loading="eager">` : `<div class="post-cover ph" style="height:100%">置顶</div>`}</div>
         <div class="fc-body">
-          <div><span class="badge-status">最新发布</span></div>
+          <div><span class="badge-status${pinned ? ' pinned' : ''}">${pinned ? '置顶推荐' : '最新发布'}</span></div>
           <div class="meta"><span>${formatDate(featured.published_at || featured.created_at)}</span><span>·</span><span>${featured.reading_time || 1} 分钟阅读</span><span>·</span><span>${featured.views} 次浏览</span></div>
           <h2><a href="/post/${encodeURIComponent(featured.slug)}">${esc(featured.title)}</a></h2>
           <p>${esc(featured.summary || excerptFrom(featured.content, 130))}</p>
@@ -487,14 +512,14 @@ export function aboutPage(settings: Settings, url: URL): string {
   ].join('');
 
   const content = `<main class="wrap">
-  <div class="page-head">
-    <div class="kicker">关于 / 作者</div>
-    <h1>${esc(settings.author_name || 'About')}</h1>
+  <section class="section about-content">
+    <div class="prose">${html || '<p>还没有填写关于页面，去后台设置里补充吧。</p>'}</div>
+  </section>
+  <section class="section about-author">
+    <div class="kicker">作者</div>
+    <h2>${esc(settings.author_name || 'About')}</h2>
     ${settings.author_bio ? `<p>${esc(settings.author_bio)}</p>` : ''}
     <div class="tag-cloud">${social}</div>
-  </div>
-  <section class="section">
-    <div class="prose">${html || '<p>还没有填写关于页面，去后台设置里补充吧。</p>'}</div>
   </section>
 </main>`;
   return layout({ settings, title: '关于', origin, canonical: '/about', content });

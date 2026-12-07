@@ -64,6 +64,37 @@ function safeHref(href: string | null | undefined): string | null {
 
 const VIDEO_EXT = /\.(mp4|webm|mov|m4v|ogv)(\?.*)?$/i;
 
+interface ImageMeta {
+  width: string;
+  align: '' | 'left' | 'center' | 'right';
+  caption: string;
+}
+
+/** Read the optional `width=640 align=center` directives stored in an image title. */
+function parseImageMeta(title: string | null | undefined): ImageMeta {
+  const meta: ImageMeta = { width: '', align: '', caption: '' };
+  const caption: string[] = [];
+  for (const part of (title || '').trim().split(/\s+/).filter(Boolean)) {
+    const width = /^(?:width|w)=(\d{1,4})(%|px)?$/i.exec(part);
+    if (width) {
+      const value = Number(width[1]);
+      const percent = width[2] === '%';
+      if (percent ? value >= 1 && value <= 100 : value >= 1 && value <= 2400) {
+        meta.width = percent ? `${value}%` : String(value);
+        continue;
+      }
+    }
+    const align = /^(?:align|a)=(left|center|right)$/i.exec(part);
+    if (align) {
+      meta.align = align[1].toLowerCase() as ImageMeta['align'];
+      continue;
+    }
+    caption.push(part);
+  }
+  meta.caption = caption.join(' ');
+  return meta;
+}
+
 const ids = new Map<string, number>();
 let toc: TocItem[] = [];
 
@@ -121,8 +152,11 @@ const md = new Marked({
       if (VIDEO_EXT.test(src)) {
         return `<video controls preload="metadata" playsinline src="${esc(src)}"></video>`;
       }
-      return `<img src="${esc(src)}" alt="${alt}" loading="lazy" decoding="async"${
-        token.title ? ` title="${esc(token.title)}"` : ''
+      const meta = parseImageMeta(token.title);
+      const cls = `md-image${meta.align ? ` align-${meta.align}` : ''}`;
+      const style = `max-width:100%;height:auto;${meta.width ? `width:${meta.width}${meta.width.endsWith('%') ? '' : 'px'};` : ''}`;
+      return `<img src="${esc(src)}" alt="${alt}" class="${cls}" style="${style}" loading="lazy" decoding="async"${
+        meta.caption ? ` title="${esc(meta.caption)}"` : ''
       }>`;
     },
     html(token: Tokens.HTML | Tokens.Tag) {
@@ -135,7 +169,11 @@ const md = new Marked({
 export function renderMarkdown(source: string): RenderedPost {
   ids.clear();
   toc = [];
-  const html = md.parse(source || '') as string;
+  const parsed = md.parse(source || '') as string;
+  // Let wide tables scroll inside their own container instead of widening the page.
+  const html = parsed
+    .replace(/<table>/g, '<div class="table-wrap"><table>')
+    .replace(/<\/table>/g, '</table></div>');
   return { html, toc: toc.slice(), readingTime: readingTime(source) };
 }
 

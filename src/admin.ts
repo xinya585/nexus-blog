@@ -252,7 +252,7 @@ export function registerAdmin(r: Router): void {
     const status = ctx.url.searchParams.get('status') || '';
     const sortKey = ctx.url.searchParams.get('sort') || 'updated';
     const catParam = ctx.url.searchParams.get('cat') || '';
-    const { page, size, offset } = parsePagination(ctx.url, 20, 50);
+    const { page, size, offset } = parsePagination(ctx.url, 10, 10);
 
     const where: string[] = [];
     const binds: unknown[] = [];
@@ -394,6 +394,9 @@ export function registerAdmin(r: Router): void {
       )
       .run();
     const id = Number(res.meta.last_row_id);
+    if (featured && status === 'published') {
+      await ctx.env.DB.prepare('UPDATE posts SET featured = 0 WHERE id <> ?').bind(id).run();
+    }
     return json({ ok: true, id, slug });
   });
 
@@ -416,7 +419,7 @@ export function registerAdmin(r: Router): void {
     const categoryId = await resolveCategoryId(ctx.env, body.category_id);
     const publishedAt = status === 'published' ? existing.published_at || new Date().toISOString() : null;
 
-    await ctx.env.DB.prepare(
+    const update = ctx.env.DB.prepare(
       `UPDATE posts SET slug=?, title=?, summary=?, content=?, cover=?, status=?, featured=?, category_id=?,
          reading_time=?, published_at=?, updated_at=datetime('now') WHERE id=?`,
     )
@@ -432,8 +435,12 @@ export function registerAdmin(r: Router): void {
         readingTime(content),
         publishedAt,
         id,
-      )
-      .run();
+      );
+    const ops = [update];
+    if (featured && status === 'published') {
+      ops.push(ctx.env.DB.prepare('UPDATE posts SET featured = 0 WHERE id <> ?').bind(id));
+    }
+    await ctx.env.DB.batch(ops);
     return json({ ok: true, id, slug });
   });
 
