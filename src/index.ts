@@ -9,6 +9,7 @@ import {
   loadSettings,
   notFoundPage,
   originOf,
+  pagePage,
   postPage,
   rssFeed,
   sitemap,
@@ -209,6 +210,16 @@ router.get('/search', async (ctx) => {
 router.get('/about', async (ctx) => {
   const settings = await loadSettings(ctx.env);
   return html(aboutPage(settings, ctx.url));
+});
+
+// 后台自定义页面：/p/<slug>
+router.get('/p/:slug', async (ctx) => {
+  const settings = await loadSettings(ctx.env);
+  const page = await ctx.env.DB.prepare(`SELECT slug, title, content, status FROM pages WHERE slug = ?`)
+    .bind(ctx.params.slug)
+    .first<{ slug: string; title: string; content: string; status: string }>();
+  if (!page || page.status !== 'published') return html(notFoundPage(settings, ctx.url), 404);
+  return html(pagePage(settings, ctx.url, page), 200, { 'cache-control': 'public, max-age=0, must-revalidate' });
 });
 
 router.get('/rss.xml', async (ctx) => {

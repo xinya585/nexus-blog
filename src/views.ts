@@ -26,6 +26,45 @@ export const DEFAULT_SETTINGS: Record<string, string> = {
 
 export type Settings = Record<string, string>;
 
+/** 自定义导航条目：来自 pages（站内页面）与 nav_links（自由链接） */
+export interface NavItem {
+  label: string;
+  href: string;
+  external: boolean;
+}
+
+const navStore = new WeakMap<Settings, NavItem[]>();
+
+/** 取某个 settings 对象对应的导航条目（loadSettings 时已查好） */
+export function navOf(settings: Settings): NavItem[] {
+  return navStore.get(settings) || [];
+}
+
+async function loadNav(env: Env): Promise<NavItem[]> {
+  try {
+    const out: NavItem[] = [];
+    const pages = await env.DB.prepare(
+      `SELECT slug, title FROM pages WHERE in_nav = 1 AND status = 'published' ORDER BY sort ASC, id ASC`,
+    ).all<{ slug: string; title: string }>();
+    for (const p of pages.results || []) {
+      out.push({ label: p.title, href: `/p/${encodeURIComponent(p.slug)}`, external: false });
+    }
+    const links = await env.DB.prepare(`SELECT label, url FROM nav_links ORDER BY sort ASC, id ASC`).all<{
+      label: string;
+      url: string;
+    }>();
+    for (const l of links.results || []) {
+      const href = (l.url || '').trim();
+      if (!href) continue;
+      out.push({ label: l.label, href, external: !href.startsWith('/') });
+    }
+    return out;
+  } catch {
+    /* 迁移尚未执行时静默降级，站点不会因此 500 */
+    return [];
+  }
+}
+
 export async function loadSettings(env: Env): Promise<Settings> {
   const { results } = await env.DB.prepare('SELECT key, value FROM settings').all<{ key: string; value: string }>();
   const out: Settings = { ...DEFAULT_SETTINGS };
@@ -45,6 +84,7 @@ export async function loadSettings(env: Env): Promise<Settings> {
       .bind('installed_at', since)
       .run();
   }
+  navStore.set(out, await loadNav(env));
   return out;
 }
 
@@ -183,13 +223,23 @@ export function layout(opts: LayoutOptions): string {
   const canonical = opts.canonical ? `${origin}${opts.canonical}` : '';
   const active = opts.active || '';
 
-  const nav = [
+  const baseNav = [
     ['/', '首页'],
     ['/posts', '文章'],
-    ['/about', '关于'],
   ]
     .map(([href, label]) => `<a href="${href}"${active === href ? ' aria-current="page"' : ''}>${label}</a>`)
     .join('');
+
+  const extraNav = navOf(settings)
+    .map(
+      (it) =>
+        `<a href="${esc(it.href)}"${it.external ? ' target="_blank" rel="noopener"' : ''}${
+          active === it.href ? ' aria-current="page"' : ''
+        }>${esc(it.label)}${it.external ? '<span class="nav-ext" aria-hidden="true">↗</span>' : ''}</a>`,
+    )
+    .join('');
+
+  const nav = `${baseNav}${extraNav}<a href="/about"${active === '/about' ? ' aria-current="page"' : ''}>关于</a>`;
 
   return `<!DOCTYPE html>
 <html lang="${esc(settings.site_lang || 'zh-CN')}">
@@ -208,7 +258,7 @@ ${canonical ? `<meta property="og:url" content="${esc(canonical)}">` : ''}
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="${esc(favicon)}"${/\.svg(?:[?#].*)?$/i.test(favicon) ? ' type="image/svg+xml"' : ''}>
 <link rel="alternate" type="application/rss+xml" title="${esc(siteTitle)}" href="/rss.xml">
-<link rel="stylesheet" href="/assets/site.css?v=45">
+<link rel="stylesheet" href="/assets/site.css?v=46">
 <script src="/theme.js?v=2"></script>
 ${opts.head || ''}
 </head>
@@ -523,6 +573,32 @@ export function aboutPage(settings: Settings, url: URL): string {
   </section>
 </main>`;
   return layout({ settings, title: '关于', origin, canonical: '/about', content });
+}
+
+export function pagePage(
+  settings: Settings,
+  url: URL,
+  page: { slug: string; title: string; content: string },
+): string {
+  const origin = originOf(settings, url);
+  const rendered = renderMarkdown(page.content || '');
+  const plain = (page.content || '').replace(/[#>*`_\-\[\]()!]/g, ' ').replace(/\s+/g, ' ').trim();
+  const content = `<main class="wrap">
+  <section class="section">
+    <div class="kicker">页面 / ${esc(page.slug)}</div>
+    <h1 style="font-size:clamp(26px,4vw,40px);margin:12px 0 6px">${esc(page.title)}</h1>
+    <div class="prose">${rendered.html || '<p>这个页面还没有内容。</p>'}</div>
+  </section>
+</main>`;
+  return layout({
+    settings,
+    title: page.title,
+    description: truncate(plain, 150),
+    canonical: `/p/${encodeURIComponent(page.slug)}`,
+    origin,
+    content,
+    active: `/p/${encodeURIComponent(page.slug)}`,
+  });
 }
 
 export function notFoundPage(settings: Settings, url: URL): string {

@@ -87,6 +87,33 @@ async function getPost(env: Env, id: number): Promise<PostRow | null> {
   return env.DB.prepare('SELECT * FROM posts WHERE id = ?').bind(id).first<PostRow>();
 }
 
+const RESERVED_PAGE_SLUGS = new Set([
+  'about',
+  'posts',
+  'post',
+  'p',
+  'admin',
+  'media',
+  'search',
+  'tag',
+  'tags',
+  'rss',
+  'sitemap',
+  'assets',
+]);
+
+async function ensurePageSlug(env: Env, raw: string, title: string, ignoreId: number | null): Promise<string> {
+  const base = (slugify(raw || title) || `page-${uniqueSlugPart()}`).slice(0, 60);
+  let candidate = base;
+  for (let i = 0; i < 40; i++) {
+    const row = await env.DB.prepare('SELECT id FROM pages WHERE slug = ?').bind(candidate).first<{ id: number }>();
+    const free = (!row || row.id === ignoreId) && !RESERVED_PAGE_SLUGS.has(candidate);
+    if (free) return candidate;
+    candidate = `${base}-${i + 2}`;
+  }
+  return `${base}-${uniqueSlugPart()}`;
+}
+
 async function listCategories(env: Env): Promise<{ id: number; name: string; count: number; sort: number }[]> {
   const { results } = await env.DB.prepare(
     `SELECT c.id, c.name, c.sort, COUNT(p.id) AS n FROM categories c
@@ -504,6 +531,105 @@ export function registerAdmin(r: Router): void {
     await ctx.env.DB.prepare('UPDATE posts SET category_id = NULL WHERE category_id = ?').bind(id).run();
     await ctx.env.DB.prepare('DELETE FROM categories WHERE id = ?').bind(id).run();
     return json({ ok: true });
+  });
+
+  /* ---------- 页面与导航 ---------- */
+
+  r.get('/admin/pages', async (ctx) => {
+    if (!ctx.user) return redirect('/admin/login');
+    const env = ctx.env;
+    const settings = await loadSettings(env);
+    const pages = await env.DB.prepare('SELECT * FROM pages ORDER BY sort ASC, id ASC').all<V.PageRow>();
+    const links = await env.DB.prepare('SELECT * FROM nav_links ORDER BY sort ASC, id ASC').all<V.NavLinkRow>();
+    const csrf = A.issueCsrf(ctx.req);
+    const page = V.pagesPage(settings, ctx.user, {
+      pages: pages.results || [],
+      links: links.results || [],
+      csrf: csrf.token,
+    });
+    return withCookie(html(page), csrf.cookie);
+  });
+
+  r.get('/admin/pages/new', async (ctx) => {
+    if (!ctx.user) return redirect('/admin/login');
+    const settings = await loadSettings(ctx.env);
+    const csrf = A.issueCsrf(ctx.req);
+    return withCookie(html(V.pageEditor(settings, ctx.user, null, csrf.token)), csrf.cookie);
+  });
+
+  r.get('/admin/pages/:id', async (ctx) => {
+    if (!ctx.user) return redirect('/admin/login');
+    const id = Number(ctx.params.id);
+    if (!Number.isFinite(id) || id <= 0) return redirect('/admin/pages/new');
+    const page = await ctx.env.DB.prepare('SELECT * FROM pages WHERE id = ?').bind(id).first<V.PageRow>();
+    if (!page) return redirect('/admin/pages');
+    const settings = await loadSettings(ctx.env);
+    const csrf = A.issueCsrf(ctx.req);
+    return withCookie(html(V.pageEditor(settings, ctx.user, page, csrf.token)), csrf.cookie);
+  });
+
+  r.post('/admin/pages/save', async (ctx) => {
+    if (!ctx.user) return redirect('/admin/login');
+    const form = await readForm(ctx.req);
+    if (!A.checkCsrf(ctx.req, form.csrf || null)) return redirect('/admin/pages');
+    const id = Number(form.id || 0);
+    const title = (form.title || '').trim().slice(0, 80);
+    if (!title) return redirect('/admin/pages');
+    const status = form.status === 'draft' ? 'draft' : 'published';
+    const inNav = form.in_nav ? 1 : 0;
+    const sort = Number.isFinite(Number(form.sort)) ? Math.max(-999, Math.min(999, Math.floor(Number(form.sort)))) : 0;
+    const content = (form.content || '').slice(0, 200_000);
+    const slug = await ensurePageSlug(ctx.env, form.slug || '', title, id > 0 ? id : null);
+
+    if (id > 0) {
+      await ctx.env.DB.prepare(
+        `UPDATE pages SET slug = ?, title = ?, content = ?, status = ?, in_nav = ?, sort = ?, updated_at = datetime('now') WHERE id = ?`,
+      )
+        .bind(slug, title, content, status, inNav, sort, id)
+        .run();
+      return redirect(`/admin/pages/${id}`);
+    }
+    const res = await ctx.env.DB.prepare(
+      `INSERT INTO pages (slug, title, content, status, in_nav, sort) VALUES (?, ?, ?, ?, ?, ?)`,
+    )
+      .bind(slug, title, content, status, inNav, sort)
+      .run();
+    const newId = Number(res.meta.last_row_id);
+    return redirect(newId > 0 ? `/admin/pages/${newId}` : '/admin/pages');
+  });
+
+  r.post('/admin/pages/:id/delete', async (ctx) => {
+    if (!ctx.user) return redirect('/admin/login');
+    const form = await readForm(ctx.req);
+    if (!A.checkCsrf(ctx.req, form.csrf || null)) return redirect('/admin/pages');
+    const id = Number(ctx.params.id);
+    if (Number.isFinite(id) && id > 0) await ctx.env.DB.prepare('DELETE FROM pages WHERE id = ?').bind(id).run();
+    return redirect('/admin/pages');
+  });
+
+  r.post('/admin/nav-links/save', async (ctx) => {
+    if (!ctx.user) return redirect('/admin/login');
+    const form = await readForm(ctx.req);
+    if (!A.checkCsrf(ctx.req, form.csrf || null)) return redirect('/admin/pages');
+    const label = (form.label || '').trim().slice(0, 24);
+    const url = (form.url || '').trim().slice(0, 300);
+    const okUrl = /^https:\/\/|^http:\/\/|^\//i.test(url);
+    if (!label || !okUrl) return redirect('/admin/pages');
+    const newTab = form.new_tab ? 1 : 0;
+    const sort = Number.isFinite(Number(form.sort)) ? Math.max(-999, Math.min(999, Math.floor(Number(form.sort)))) : 0;
+    await ctx.env.DB.prepare('INSERT INTO nav_links (label, url, new_tab, sort) VALUES (?, ?, ?, ?)')
+      .bind(label, url, newTab, sort)
+      .run();
+    return redirect('/admin/pages');
+  });
+
+  r.post('/admin/nav-links/:id/delete', async (ctx) => {
+    if (!ctx.user) return redirect('/admin/login');
+    const form = await readForm(ctx.req);
+    if (!A.checkCsrf(ctx.req, form.csrf || null)) return redirect('/admin/pages');
+    const id = Number(ctx.params.id);
+    if (Number.isFinite(id) && id > 0) await ctx.env.DB.prepare('DELETE FROM nav_links WHERE id = ?').bind(id).run();
+    return redirect('/admin/pages');
   });
 
   r.post('/api/admin/upload', async (ctx) => {

@@ -6,6 +6,7 @@ import { bytes, esc, formatDate } from './util';
 const ICON = {
   dash: '<svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>',
   posts: '<svg class="i" viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>',
+  page: '<svg class="i" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M10 11h6M10 15h6M10 7h2"/></svg>',
   tag: '<svg class="i" viewBox="0 0 24 24"><path d="M4 5h9l7 7-7 7H4z"/><circle cx="8.5" cy="12" r="1.5"/></svg>',
   media: '<svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 16-5-5-6 6"/></svg>',
   gear: '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1Z"/></svg>',
@@ -32,6 +33,7 @@ function shell(
   const nav: [string, string, string][] = [
     ['/admin', '概览', ICON.dash],
     ['/admin/posts', '文章', ICON.posts],
+    ['/admin/pages', '页面', ICON.page],
     ['/admin/categories', '分类', ICON.tag],
     ['/admin/media', '媒体库', ICON.media],
     ['/admin/settings', '设置', ICON.gear],
@@ -46,7 +48,7 @@ function shell(
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#04060c">
 ${faviconTag(settings)}
-<link rel="stylesheet" href="/assets/site.css?v=45">
+<link rel="stylesheet" href="/assets/site.css?v=46">
 <script src="/theme.js?v=2"></script>
 ${head}
 </head>
@@ -119,7 +121,7 @@ export function loginPage(settings: Settings, opts: { csrf: string; error?: stri
 <title>${opts.needsSetup ? '初始化' : '登录'} · ${esc(settings.site_title)}</title>
 <meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#04060c">
-${faviconTag(settings)}<link rel="stylesheet" href="/assets/site.css?v=45">
+${faviconTag(settings)}<link rel="stylesheet" href="/assets/site.css?v=46">
 <script src="/theme.js?v=2"></script>
 </head><body>${body}</body></html>`;
 }
@@ -667,4 +669,175 @@ export function settingsPage(
   </div>
   <input type="hidden" id="csrf" value="${esc(csrf)}">`;
   return shell(settings, user, '/admin/settings', '设置', '工作台 / <b>设置</b>', content);
+}
+
+/* ------------------------------------------------------------ pages & nav */
+
+export interface PageRow {
+  id: number;
+  slug: string;
+  title: string;
+  content: string;
+  status: 'draft' | 'published';
+  in_nav: number;
+  sort: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface NavLinkRow {
+  id: number;
+  label: string;
+  url: string;
+  new_tab: number;
+  sort: number;
+}
+
+export function pagesPage(
+  settings: Settings,
+  user: { name: string; email: string },
+  data: { pages: PageRow[]; links: NavLinkRow[]; csrf: string },
+): string {
+  const pageRows = data.pages
+    .map(
+      (p) => `<tr>
+      <td><a class="t-title" href="/admin/pages/${p.id}">${esc(p.title)}</a><div class="mono" style="font-size:10.5px;margin-top:2px">/p/${esc(p.slug)}</div></td>
+      <td>${p.status === 'published' ? '<span class="pill live dot">已发布</span>' : '<span class="pill draft dot">草稿</span>'}</td>
+      <td>${p.in_nav ? '<span class="pill live dot">菜单显示</span>' : '<span class="pill draft dot">仅页面</span>'}</td>
+      <td class="mono">${p.sort}</td>
+      <td><div class="t-actions">
+        <a class="btn ghost sm" href="/p/${encodeURIComponent(p.slug)}" target="_blank" rel="noopener">查看</a>
+        <a class="btn ghost sm" href="/admin/pages/${p.id}">编辑</a>
+        <form method="post" action="/admin/pages/${p.id}/delete" style="margin:0">
+          <input type="hidden" name="csrf" value="${esc(data.csrf)}">
+          <button class="btn danger sm" type="submit">删除</button>
+        </form>
+      </div></td>
+    </tr>`,
+    )
+    .join('');
+
+  const linkRows = data.links
+    .map(
+      (l) => `<tr>
+      <td><b style="font-weight:500">${esc(l.label)}</b></td>
+      <td class="mono" style="font-size:11.5px;word-break:break-all">${esc(l.url)}</td>
+      <td>${l.new_tab ? '新窗口' : '当前窗'}</td>
+      <td class="mono">${l.sort}</td>
+      <td><div class="t-actions">
+        <form method="post" action="/admin/nav-links/${l.id}/delete" style="margin:0">
+          <input type="hidden" name="csrf" value="${esc(data.csrf)}">
+          <button class="btn danger sm" type="submit">删除</button>
+        </form>
+      </div></td>
+    </tr>`,
+    )
+    .join('');
+
+  const content = `
+  <section class="panel panel-pad" style="margin-bottom:16px">
+    <div class="panel-head"><h2>独立页面</h2><div style="display:flex;gap:8px;align-items:center"><span class="note">前台地址 /p/&lt;slug&gt;</span><a class="btn primary sm" href="/admin/pages/new">新建页面</a></div></div>
+    ${data.pages.length
+      ? `<table class="table"><thead><tr><th>标题</th><th>状态</th><th>导航</th><th>排序</th><th style="width:250px"></th></tr></thead><tbody>${pageRows}</tbody></table>`
+      : `<div class="empty"><div class="big">还没有独立页面</div><p>点右上角「新建页面」开始写一个。</p></div>`}
+    <p class="hint" style="margin:14px 0 0">勾选「显示在导航」的页面会出现在顶部菜单里，顺序按「排序」升序，排在「首页 / 文章」之后、「关于」之前。</p>
+  </section>
+
+  <section class="panel panel-pad">
+    <div class="panel-head"><h2>自定义菜单链接</h2><span class="note">可指向站外，也可写站内路径</span></div>
+    ${data.links.length
+      ? `<table class="table"><thead><tr><th>名称</th><th>链接</th><th>打开方式</th><th>排序</th><th style="width:100px"></th></tr></thead><tbody>${linkRows}</tbody></table>`
+      : `<div class="empty"><div class="big">还没有自定义链接</div><p>用下面的表单加一个，比如「GitHub」或「归档」。</p></div>`}
+    <form method="post" action="/admin/nav-links/save" style="margin-top:16px">
+      <input type="hidden" name="csrf" value="${esc(data.csrf)}">
+      <div style="display:grid;grid-template-columns:1fr 2fr auto auto auto;gap:10px;align-items:end">
+        <div class="field" style="margin:0"><label for="nl-label">名称</label><input class="input" id="nl-label" name="label" placeholder="例如 GitHub" required></div>
+        <div class="field" style="margin:0"><label for="nl-url">链接</label><input class="input" id="nl-url" name="url" placeholder="https://github.com/you 或 /posts" required></div>
+        <div class="field" style="margin:0"><label for="nl-sort">排序</label><input class="input" id="nl-sort" name="sort" type="number" value="0" style="width:86px"></div>
+        <label class="check" style="display:flex;gap:6px;align-items:center;font-size:12.5px;white-space:nowrap"><input type="checkbox" name="new_tab" value="1" checked> 新窗口</label>
+        <button class="btn primary" type="submit">添加</button>
+      </div>
+      <p class="hint" style="margin:10px 0 0">站外链接自动带 <code>target="_blank" rel="noopener"</code>，以 <code>/</code> 开头的站内路径按当前窗口打开。</p>
+    </form>
+  </section>`;
+  return shell(settings, user, '/admin/pages', '页面', '工作台 / <b>页面</b>', content);
+}
+
+export function pageEditor(
+  settings: Settings,
+  user: { name: string; email: string },
+  page: PageRow | null,
+  csrf: string,
+): string {
+  const isNew = !page;
+  const title = page?.title || '';
+  const slug = page?.slug || '';
+  const status = page?.status || 'published';
+  const inNav = page?.in_nav ? ' checked' : '';
+  const sort = page?.sort ?? 0;
+  const body = page?.content || '';
+
+  const content = `
+  <form method="post" action="/admin/pages/save">
+    <input type="hidden" name="csrf" value="${esc(csrf)}">
+    <input type="hidden" name="id" value="${page?.id || 0}">
+    <div style="display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start">
+      <div>
+        <section class="panel panel-pad" style="margin-bottom:16px">
+          <div class="field">
+            <label for="pg-title">页面标题</label>
+            <input class="input" id="pg-title" name="title" value="${esc(title)}" placeholder="例如：项目 / 友链 / 关于这个站" required>
+            <span class="hint">这个标题同时是导航菜单上显示的文字。</span>
+          </div>
+          <div class="field">
+            <label for="pg-slug">页面地址</label>
+            <input class="input" id="pg-slug" name="slug" value="${esc(slug)}" placeholder="projects（留空自动生成）" spellcheck="false">
+            <span class="hint">最终地址：<code>/p/${esc(slug || 'your-slug')}</code>；只能用小写字母、数字、短横线。</span>
+          </div>
+          <div class="field">
+            <label for="pg-body">页面内容（Markdown）</label>
+            <textarea class="input mono" id="pg-body" name="content" rows="22" spellcheck="false" style="min-height:420px;line-height:1.75">${esc(body)}</textarea>
+            <span class="hint">支持标题、列表、表格、代码块、图片。图片先在「媒体库」上传，再复制 <code>/media/...</code> 地址插入。</span>
+          </div>
+        </section>
+      </div>
+      <aside>
+        <section class="panel panel-pad">
+          <div class="panel-head"><h2>发布</h2></div>
+          <div class="field">
+            <label for="pg-status">状态</label>
+            <select class="select" id="pg-status" name="status">
+              <option value="published"${status === 'published' ? ' selected' : ''}>已发布</option>
+              <option value="draft"${status === 'draft' ? ' selected' : ''}>草稿</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="pg-nav">顶部导航</label>
+            <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-top:6px">
+              <input type="checkbox" id="pg-nav" name="in_nav" value="1"${inNav}> 显示在导航菜单
+            </label>
+            <span class="hint">草稿状态的页面不会出现在菜单里。</span>
+          </div>
+          <div class="field">
+            <label for="pg-sort">排序</label>
+            <input class="input" id="pg-sort" name="sort" type="number" value="${sort}" style="max-width:120px">
+            <span class="hint">数字越小越靠前。</span>
+          </div>
+          <button class="btn primary block" type="submit">保存页面</button>
+          <a class="btn ghost block" href="/admin/pages" style="margin-top:8px">返回列表</a>
+          ${isNew ? '' : `<a class="btn ghost block" href="/p/${encodeURIComponent(slug)}" target="_blank" rel="noopener" style="margin-top:8px">前台预览 →</a>`}
+        </section>
+        <section class="panel panel-pad" style="margin-top:16px">
+          <div class="panel-head"><h2>写法提示</h2></div>
+          <div class="mono" style="font-size:11.5px;color:var(--dim-2);line-height:2">
+            ## 二级标题<br>
+            - 列表项<br>
+            **加粗** · <code>行内代码</code><br>
+            ![图片](/media/…)
+          </div>
+        </section>
+      </aside>
+    </div>
+  </form>`;
+  return shell(settings, user, '/admin/pages', isNew ? '新建页面' : '编辑页面', '工作台 / <a href="/admin/pages">页面</a> / <b>编辑</b>', content);
 }

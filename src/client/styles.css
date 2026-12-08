@@ -98,6 +98,7 @@ img, svg, video { max-width: 100%; }
 .nav-links a:hover::after { transform: scaleX(1); }
 .nav-links a[aria-current="page"] { color: var(--ink); }
 .nav-links a[aria-current="page"]::after { transform: scaleX(1); }
+.nav-links .nav-ext { display: inline-block; margin-left: 3px; font-size: 10px; line-height: 1; color: var(--dim-2); transform: translateY(-2px); }
 .nav-search { display: flex; align-items: center; gap: 6px; }
 .nav-search input {
   width: 148px; padding: 7px 11px; font-size: 13px; color: var(--ink);
