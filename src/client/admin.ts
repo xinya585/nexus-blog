@@ -135,6 +135,111 @@ function chooseFile(accept: string): Promise<File | null> {
 
 /* ------------------------------------------------------------ the editor */
 
+interface TextAdapter {
+  getValue: () => string;
+  getSelection: () => { from: number; to: number };
+  replaceRange: (from: number, to: number, text: string) => void;
+  setCursor: (pos: number) => void;
+  focus: () => void;
+}
+
+function insertAtCursor(ad: TextAdapter, text: string): void {
+  const { from, to } = ad.getSelection();
+  ad.replaceRange(from, to, text);
+  ad.setCursor(from + text.length);
+  ad.focus();
+}
+
+function wrapSelection(ad: TextAdapter, before: string, after: string, placeholder: string): void {
+  const { from, to } = ad.getSelection();
+  const selected = ad.getValue().slice(from, to) || placeholder;
+  ad.replaceRange(from, to, before + selected + after);
+  ad.setCursor(from + before.length + selected.length);
+  ad.focus();
+}
+
+function prefixLine(ad: TextAdapter, mark: string): void {
+  const { from } = ad.getSelection();
+  const value = ad.getValue();
+  const lineStart = value.lastIndexOf('\n', Math.max(0, from - 1)) + 1;
+  if (value.startsWith(mark, lineStart)) ad.replaceRange(lineStart, lineStart + mark.length, '');
+  else ad.replaceRange(lineStart, lineStart, mark);
+  ad.focus();
+}
+
+function setHeading(ad: TextAdapter, mark: string): void {
+  const { from } = ad.getSelection();
+  const value = ad.getValue();
+  const lineStart = value.lastIndexOf('\n', Math.max(0, from - 1)) + 1;
+  let lineEnd = value.indexOf('\n', from);
+  if (lineEnd < 0) lineEnd = value.length;
+  const text = value.slice(lineStart, lineEnd).replace(/^#{1,6}\s+/, '');
+  ad.replaceRange(lineStart, lineEnd, mark + text);
+  ad.setCursor(lineStart + mark.length);
+  ad.focus();
+}
+
+async function applyFormat(ad: TextAdapter, kind: string): Promise<void> {
+  switch (kind) {
+    case 'bold':
+      return wrapSelection(ad, '**', '**', '加粗文字');
+    case 'italic':
+      return wrapSelection(ad, '*', '*', '斜体文字');
+    case 'strike':
+      return wrapSelection(ad, '~~', '~~', '删除线文字');
+    case 'quote':
+      return prefixLine(ad, '> ');
+    case 'list':
+      return prefixLine(ad, '- ');
+    case 'code':
+      return insertAtCursor(ad, '```js\n\n```\n');
+    case 'link':
+      return insertAtCursor(ad, '[链接文字](https://example.com)');
+    case 'table':
+      return insertAtCursor(ad, '| 列一 | 列二 |\n| --- | --- |\n| 内容 | 内容 |\n');
+    case 'image':
+    case 'video': {
+      const file = await chooseFile(kind === 'image' ? 'image/*' : 'video/*');
+      if (!file) return;
+      try {
+        toast(`上传中… ${humanSize(file.size)}`);
+        const res = await uploadFile(file);
+        insertAtCursor(ad, `![${file.name.replace(/\.[^.]+$/, '')}](${res.url})\n`);
+        toast('已插入文件');
+      } catch (err) {
+        toast((err as Error).message, 'err');
+      }
+    }
+  }
+}
+
+function countChars(text: string): string {
+  return `${text.replace(/\s/g, '').length} 字`;
+}
+
+function bindTabs(
+  shell: HTMLElement | null,
+  onChange: (mode: 'edit' | 'live' | 'preview') => void,
+): void {
+  if (!shell) return;
+  shell.querySelectorAll<HTMLButtonElement>('.cm-tab').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      const mode = (tab.dataset.tab || 'edit') as 'edit' | 'live' | 'preview';
+      shell.querySelectorAll('.cm-tab').forEach((t) => t.classList.toggle('on', t === tab));
+      onChange(mode);
+    });
+  });
+}
+
+function bindFullscreen(btn: HTMLElement | null, shell: HTMLElement | null): void {
+  if (!btn || !shell) return;
+  btn.addEventListener('click', () => {
+    const on = shell.classList.toggle('fullscreen');
+    document.body.classList.toggle('editor-lock', on);
+    btn.textContent = on ? '退出全屏' : '全屏';
+  });
+}
+
 function mountEditor(): void {
   const host = document.getElementById('editor-host');
   const dataEl = document.getElementById('post-data');
@@ -167,7 +272,8 @@ function mountEditor(): void {
   );
 
   let previewTimer: number | undefined;
-  let previewOn = false;
+  let mode: 'edit' | 'live' | 'preview' = 'edit';
+  const shell = document.getElementById('cm-shell') as HTMLElement | null;
 
   const view = new EditorView({
     parent: host,
@@ -186,7 +292,8 @@ function mountEditor(): void {
         EditorView.lineWrapping,
         theme,
         EditorView.updateListener.of(() => {
-          if (previewOn) schedulePreview();
+          updateCount();
+          if (mode !== 'edit') schedulePreview();
         }),
       ],
     }),
@@ -228,6 +335,17 @@ function mountEditor(): void {
     view.focus();
   }
 
+  const adapter: TextAdapter = {
+    getValue: () => view.state.doc.toString(),
+    getSelection: () => {
+      const r = view.state.selection.main;
+      return { from: r.from, to: r.to };
+    },
+    replaceRange: (from, to, text) => view.dispatch({ changes: { from, to, insert: text } }),
+    setCursor: (pos) => view.dispatch({ selection: { anchor: pos } }),
+    focus: () => view.focus(),
+  };
+
   function syncCover(): void {
     if (coverEl.value.trim()) {
       coverPreview.style.display = 'block';
@@ -238,46 +356,31 @@ function mountEditor(): void {
     }
   }
 
-  /* tabs */
-  document.querySelectorAll<HTMLButtonElement>('.cm-tab').forEach((tab) => {
-    tab.addEventListener('click', () => {
-      const mode = tab.dataset.tab;
-      document.querySelectorAll('.cm-tab').forEach((t) => t.classList.toggle('on', t === tab));
-      previewOn = mode === 'preview';
-      host.style.display = previewOn ? 'none' : 'block';
-      pane.classList.toggle('on', previewOn);
-      if (previewOn) syncPreview();
-    });
-  });
+  /* 视图模式：正文 / 实时预览 / 预览 */
+  const countEl = document.getElementById('tb-count');
+  function updateCount(): void {
+    if (countEl) countEl.textContent = countChars(view.state.doc.toString());
+  }
 
-  /* toolbar */
+  bindTabs(shell, (next) => {
+    mode = next;
+    host.style.display = next === 'preview' ? 'none' : 'block';
+    pane.classList.toggle('on', next !== 'edit');
+    shell?.classList.toggle('live', next === 'live');
+    if (next !== 'edit') syncPreview();
+  });
+  bindFullscreen(document.getElementById('btn-fullscreen'), document.getElementById('cm-zone'));
+  updateCount();
+
+  /* 工具栏 */
   document.querySelectorAll<HTMLButtonElement>('[data-insert]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const kind = btn.dataset.insert;
-      if (kind === 'code') {
-        insert('```js\n\n```\n');
-      } else if (kind === 'link') {
-        insert('[链接文字](https://example.com)\n');
-      } else if (kind === 'image' || kind === 'video') {
-        const accept = kind === 'image' ? 'image/*' : 'video/*';
-        const file = await chooseFile(accept);
-        if (!file) return;
-        try {
-          toast(`上传中… ${humanSize(file.size)}`);
-          const res = await uploadFile(file);
-          insert(`![${file.name.replace(/\.[^.]+$/, '')}](${res.url})\n`);
-          toast('已插入文件');
-        } catch (err) {
-          toast((err as Error).message, 'err');
-        }
-      }
-    });
+    btn.addEventListener('click', () => void applyFormat(adapter, btn.dataset.insert || ''));
   });
 
-  document.getElementById('btn-preview')?.addEventListener('click', () => {
-    const target = previewOn ? 'edit' : 'preview';
-    const tab = document.querySelector<HTMLButtonElement>(`.cm-tab[data-tab="${target}"]`);
-    tab?.click();
+  const heading = document.getElementById('tb-heading') as HTMLSelectElement | null;
+  heading?.addEventListener('change', () => {
+    if (heading.value) setHeading(adapter, heading.value);
+    heading.value = '';
   });
 
   /* cover */
@@ -965,10 +1068,84 @@ function mountCategories(): void {
   });
 }
 
+/* ------------------------------------------------- 独立页面编辑器（文本域） */
+
+function mountPageEditor(): void {
+  const ta = document.getElementById('pg-body') as HTMLTextAreaElement | null;
+  const shell = document.getElementById('page-shell');
+  const pane = document.getElementById('page-preview');
+  if (!ta || !shell || !pane) return;
+
+  let mode: 'edit' | 'live' | 'preview' = 'edit';
+  let timer: number | undefined;
+  const countEl = document.getElementById('page-count');
+
+  const adapter: TextAdapter = {
+    getValue: () => ta.value,
+    getSelection: () => ({ from: ta.selectionStart, to: ta.selectionEnd }),
+    replaceRange: (from, to, text) => {
+      ta.value = ta.value.slice(0, from) + text + ta.value.slice(to);
+      ta.selectionStart = ta.selectionEnd = from + text.length;
+    },
+    setCursor: (pos) => {
+      ta.selectionStart = ta.selectionEnd = pos;
+    },
+    focus: () => ta.focus(),
+  };
+
+  function updateCount(): void {
+    if (countEl) countEl.textContent = countChars(ta.value);
+  }
+
+  function previewNow(): void {
+    api<{ html: string }>('/api/admin/preview', {
+      method: 'POST',
+      body: JSON.stringify({ markdown: ta.value }),
+    })
+      .then((res) => {
+        pane.innerHTML = res.html || '<p class="dim">还没有内容。</p>';
+      })
+      .catch(() => {
+        pane.innerHTML = '<p class="dim">预览生成失败。</p>';
+      });
+  }
+
+  function schedule(): void {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(previewNow, 420);
+  }
+
+  bindTabs(shell, (next) => {
+    mode = next;
+    ta.style.display = next === 'preview' ? 'none' : 'block';
+    pane.classList.toggle('on', next !== 'edit');
+    shell.classList.toggle('live', next === 'live');
+    if (next !== 'edit') previewNow();
+  });
+  bindFullscreen(document.getElementById('page-fullscreen'), document.getElementById('page-zone'));
+
+  document.getElementById('page-toolbar')?.querySelectorAll<HTMLButtonElement>('[data-insert]').forEach((btn) => {
+    btn.addEventListener('click', () => void applyFormat(adapter, btn.dataset.insert || ''));
+  });
+
+  const heading = document.getElementById('page-heading') as HTMLSelectElement | null;
+  heading?.addEventListener('change', () => {
+    if (heading.value) setHeading(adapter, heading.value);
+    heading.value = '';
+  });
+
+  ta.addEventListener('input', () => {
+    updateCount();
+    if (mode !== 'edit') schedule();
+  });
+  updateCount();
+}
+
 /* ------------------------------------------------------------------ boot */
 
 function boot(): void {
   mountEditor();
+  mountPageEditor();
   mountMedia();
   mountSettings();
   mountAboutEditor();

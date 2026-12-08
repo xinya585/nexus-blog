@@ -708,6 +708,23 @@ body.lightbox-open { overflow: hidden; }
   background: rgba(255, 255, 255, .035); border: 1px solid var(--line); transition: .16s;
 }
 .editor-toolbar .tb:hover { color: var(--cyan); border-color: rgba(34, 211, 238, .35); }
+.editor-toolbar .tb-select { padding: 6px 8px; appearance: none; -webkit-appearance: none; }
+.editor-toolbar .tb-count { font-family: var(--mono); font-size: 11px; letter-spacing: .6px; color: var(--dim-2); }
+.cm-body { display: block; }
+.cm-shell.live .cm-body { display: grid; grid-template-columns: 1fr 1fr; }
+.cm-shell.live .cm-host { border-right: 1px solid var(--line); min-width: 0; }
+.cm-textarea {
+  display: block; width: 100%; min-height: 460px; padding: 16px 18px; border: 0; background: transparent;
+  color: var(--ink); font-family: var(--mono); font-size: 13.5px; line-height: 1.75; resize: vertical;
+}
+.cm-textarea:focus { outline: none; }
+.editor-zone.fullscreen {
+  position: fixed; inset: 12px; z-index: 80; padding: 14px; border-radius: 12px; overflow: auto;
+  background: #05080f; border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(0, 0, 0, .6);
+}
+.editor-zone.fullscreen .cm-host { min-height: calc(100vh - 210px); }
+.editor-zone.fullscreen .cm-textarea { min-height: calc(100vh - 210px); }
+body.editor-lock { overflow: hidden; }
 .side-card { padding: 16px 16px 6px; margin-bottom: 14px; }
 .side-card h3 { margin: 0 0 12px; font-family: var(--mono); font-size: 13px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--dim-2); font-weight: 500; }
 
@@ -989,6 +1006,8 @@ body.lightbox-open { overflow: hidden; }
 :root[data-theme="light"] .cm-host .cm-editor { color: #1f2b3d; }
 :root[data-theme="light"] .cm-host .cm-gutters { color: #94a3b8; }
 :root[data-theme="light"] .cm-host .cm-activeLineGutter { color: #0891b2; }
+:root[data-theme="light"] .cm-textarea { color: #1f2b3d; }
+:root[data-theme="light"] .editor-zone.fullscreen { background: #f7f9fc; }
 :root[data-theme="light"] .editor-toolbar .tb { background: #fff; }
 :root[data-theme="light"] .media-item { background: #fff; }
 :root[data-theme="light"] .media-item .ops button { background: rgba(255, 255, 255, .92); }

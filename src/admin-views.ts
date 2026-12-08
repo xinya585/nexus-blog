@@ -48,7 +48,7 @@ function shell(
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#04060c">
 ${faviconTag(settings)}
-<link rel="stylesheet" href="/assets/site.css?v=46">
+<link rel="stylesheet" href="/assets/site.css?v=47">
 <script src="/theme.js?v=2"></script>
 ${head}
 </head>
@@ -86,7 +86,7 @@ ${head}
   </main>
 </div>
 <div class="toast-wrap" id="toasts"></div>
-<script src="/assets/admin.js?v=4" defer></script>
+<script src="/assets/admin.js?v=5" defer></script>
 </body>
 </html>`;
 }
@@ -121,7 +121,7 @@ export function loginPage(settings: Settings, opts: { csrf: string; error?: stri
 <title>${opts.needsSetup ? '初始化' : '登录'} · ${esc(settings.site_title)}</title>
 <meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#04060c">
-${faviconTag(settings)}<link rel="stylesheet" href="/assets/site.css?v=46">
+${faviconTag(settings)}<link rel="stylesheet" href="/assets/site.css?v=47">
 <script src="/theme.js?v=2"></script>
 </head><body>${body}</body></html>`;
 }
@@ -355,22 +355,40 @@ export function editorPage(
         </div>
       </div>
 
-      <div class="editor-toolbar">
-        <button class="tb" type="button" data-insert="image">+ 图片</button>
-        <button class="tb" type="button" data-insert="video">+ 视频</button>
-        <button class="tb" type="button" data-insert="code">+ 代码块</button>
-        <button class="tb" type="button" data-insert="link">+ 链接</button>
+      <div class="editor-zone" id="cm-zone">
+      <div class="editor-toolbar" id="editor-toolbar">
+        <select class="tb tb-select" id="tb-heading" title="标题级别" aria-label="标题级别">
+          <option value="">标题</option>
+          <option value="# ">H1</option>
+          <option value="## ">H2</option>
+          <option value="### ">H3</option>
+        </select>
+        <button class="tb" type="button" data-insert="bold" title="加粗 Ctrl+B"><b>B</b></button>
+        <button class="tb" type="button" data-insert="italic" title="斜体"><i>I</i></button>
+        <button class="tb" type="button" data-insert="strike" title="删除线"><span style="text-decoration:line-through">S</span></button>
+        <button class="tb" type="button" data-insert="quote" title="引用">引用</button>
+        <button class="tb" type="button" data-insert="code" title="代码块">&lt;/&gt;</button>
+        <button class="tb" type="button" data-insert="link" title="链接">链接</button>
+        <button class="tb" type="button" data-insert="table" title="表格">表格</button>
+        <button class="tb" type="button" data-insert="list" title="列表">列表</button>
+        <button class="tb" type="button" data-insert="image" title="插入图片">图片</button>
+        <button class="tb" type="button" data-insert="video" title="插入视频">视频</button>
         <span class="spacer"></span>
-        <button class="tb" type="button" id="btn-preview">预览</button>
+        <span class="tb-count mono" id="tb-count">0 字</span>
+        <button class="tb" type="button" id="btn-fullscreen" title="全屏编辑">全屏</button>
       </div>
 
-      <div class="panel cm-shell">
+      <div class="panel cm-shell" id="cm-shell">
         <div class="cm-tabs">
-          <button class="cm-tab on" type="button" data-tab="edit">编辑</button>
+          <button class="cm-tab on" type="button" data-tab="edit">正文</button>
+          <button class="cm-tab" type="button" data-tab="live">实时预览</button>
           <button class="cm-tab" type="button" data-tab="preview">预览</button>
         </div>
-        <div class="cm-host" id="editor-host"></div>
-        <div class="preview-pane prose" id="preview-pane"></div>
+        <div class="cm-body" id="cm-body">
+          <div class="cm-host" id="editor-host"></div>
+          <div class="preview-pane prose" id="preview-pane"></div>
+        </div>
+      </div>
       </div>
     </div>
 
@@ -795,8 +813,41 @@ export function pageEditor(
             <span class="hint">最终地址：<code>/p/${esc(slug || 'your-slug')}</code>；只能用小写字母、数字、短横线。</span>
           </div>
           <div class="field">
-            <label for="pg-body">页面内容（Markdown）</label>
-            <textarea class="input mono" id="pg-body" name="content" rows="22" spellcheck="false" style="min-height:420px;line-height:1.75">${esc(body)}</textarea>
+            <label>页面内容（Markdown）</label>
+            <div class="editor-zone" id="page-zone">
+            <div class="editor-toolbar" id="page-toolbar" style="margin-bottom:8px">
+              <select class="tb tb-select" id="page-heading" title="标题级别" aria-label="标题级别">
+                <option value="">标题</option>
+                <option value="# ">H1</option>
+                <option value="## ">H2</option>
+                <option value="### ">H3</option>
+              </select>
+              <button class="tb" type="button" data-insert="bold" title="加粗"><b>B</b></button>
+              <button class="tb" type="button" data-insert="italic" title="斜体"><i>I</i></button>
+              <button class="tb" type="button" data-insert="strike" title="删除线"><span style="text-decoration:line-through">S</span></button>
+              <button class="tb" type="button" data-insert="quote" title="引用">引用</button>
+              <button class="tb" type="button" data-insert="code" title="代码块">&lt;/&gt;</button>
+              <button class="tb" type="button" data-insert="link" title="链接">链接</button>
+              <button class="tb" type="button" data-insert="table" title="表格">表格</button>
+              <button class="tb" type="button" data-insert="list" title="列表">列表</button>
+              <button class="tb" type="button" data-insert="image" title="插入图片">图片</button>
+              <button class="tb" type="button" data-insert="video" title="插入视频">视频</button>
+              <span class="spacer"></span>
+              <span class="tb-count mono" id="page-count">0 字</span>
+              <button class="tb" type="button" id="page-fullscreen" title="全屏编辑">全屏</button>
+            </div>
+            <div class="cm-shell" id="page-shell">
+              <div class="cm-tabs">
+                <button class="cm-tab on" type="button" data-tab="edit">正文</button>
+                <button class="cm-tab" type="button" data-tab="live">实时预览</button>
+                <button class="cm-tab" type="button" data-tab="preview">预览</button>
+              </div>
+              <div class="cm-body">
+                <textarea class="cm-textarea mono" id="pg-body" name="content" rows="20" spellcheck="false">${esc(body)}</textarea>
+                <div class="preview-pane prose" id="page-preview"></div>
+              </div>
+            </div>
+            </div>
             <span class="hint">支持标题、列表、表格、代码块、图片。图片先在「媒体库」上传，再复制 <code>/media/...</code> 地址插入。</span>
           </div>
         </section>
