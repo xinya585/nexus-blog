@@ -86,7 +86,7 @@ ${head}
   </main>
 </div>
 <div class="toast-wrap" id="toasts"></div>
-<script src="/assets/admin.js?v=5" defer></script>
+<script src="/assets/admin.js?v=6" defer></script>
 </body>
 </html>`;
 }
@@ -714,7 +714,7 @@ export interface NavLinkRow {
 export function pagesPage(
   settings: Settings,
   user: { name: string; email: string },
-  data: { pages: PageRow[]; links: NavLinkRow[]; csrf: string },
+  data: { pages: PageRow[]; links: NavLinkRow[]; csrf: string; nextSort: number },
 ): string {
   const pageRows = data.pages
     .map(
@@ -738,15 +738,13 @@ export function pagesPage(
   const linkRows = data.links
     .map(
       (l) => `<tr>
-      <td><b style="font-weight:500">${esc(l.label)}</b></td>
-      <td class="mono" style="font-size:11.5px;word-break:break-all">${esc(l.url)}</td>
-      <td>${l.new_tab ? '新窗口' : '当前窗'}</td>
-      <td class="mono">${l.sort}</td>
+      <td><input class="input nl-label" data-id="${l.id}" value="${esc(l.label)}" style="max-width:220px;padding:6px 10px" aria-label="名称"></td>
+      <td><input class="input mono nl-url" data-id="${l.id}" value="${esc(l.url)}" style="width:100%;padding:6px 10px;font-size:11.5px" aria-label="链接"></td>
+      <td><label style="display:flex;gap:6px;align-items:center;font-size:12.5px;white-space:nowrap"><input type="checkbox" class="nl-newtab" data-id="${l.id}"${l.new_tab ? ' checked' : ''}> 新窗口</label></td>
+      <td><input class="input nl-sort" data-id="${l.id}" type="number" value="${l.sort}" style="width:80px;padding:6px 10px" aria-label="排序"></td>
       <td><div class="t-actions">
-        <form method="post" action="/admin/nav-links/${l.id}/delete" style="margin:0">
-          <input type="hidden" name="csrf" value="${esc(data.csrf)}">
-          <button class="btn danger sm" type="submit">删除</button>
-        </form>
+        <button class="btn primary sm" type="button" data-nl-save="${l.id}">保存</button>
+        <button class="btn danger sm" type="button" data-nl-del="${l.id}">删除</button>
       </div></td>
     </tr>`,
     )
@@ -771,11 +769,11 @@ export function pagesPage(
       <div style="display:grid;grid-template-columns:1fr 2fr auto auto auto;gap:10px;align-items:end">
         <div class="field" style="margin:0"><label for="nl-label">名称</label><input class="input" id="nl-label" name="label" placeholder="例如 GitHub" required></div>
         <div class="field" style="margin:0"><label for="nl-url">链接</label><input class="input" id="nl-url" name="url" placeholder="https://github.com/you 或 /posts" required></div>
-        <div class="field" style="margin:0"><label for="nl-sort">排序</label><input class="input" id="nl-sort" name="sort" type="number" value="0" style="width:86px"></div>
+        <div class="field" style="margin:0"><label for="nl-sort">排序</label><input class="input" id="nl-sort" name="sort" type="number" value="${data.nextSort}" style="width:86px"></div>
         <label class="check" style="display:flex;gap:6px;align-items:center;font-size:12.5px;white-space:nowrap"><input type="checkbox" name="new_tab" value="1" checked> 新窗口</label>
         <button class="btn primary" type="submit">添加</button>
       </div>
-      <p class="hint" style="margin:10px 0 0">站外链接自动带 <code>target="_blank" rel="noopener"</code>，以 <code>/</code> 开头的站内路径按当前窗口打开。</p>
+      <p class="hint" style="margin:10px 0 0">站外链接自动带 <code>target="_blank" rel="noopener"</code>，以 <code>/</code> 开头的站内路径按当前窗口打开。排序已按「现有最大值 +1」自动填好；表格里改名、改链接、改排序，点「保存」即可生效。</p>
     </form>
   </section>`;
   return shell(settings, user, '/admin/pages', '页面', '工作台 / <b>页面</b>', content);

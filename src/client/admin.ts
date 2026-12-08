@@ -1068,6 +1068,52 @@ function mountCategories(): void {
   });
 }
 
+/* ------------------------------------------------------- 自定义菜单链接 */
+
+function mountNavLinks(): void {
+  document.querySelectorAll<HTMLButtonElement>('[data-nl-save]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.nlSave;
+      if (!id) return;
+      const label = document.querySelector<HTMLInputElement>(`input.nl-label[data-id="${id}"]`);
+      const url = document.querySelector<HTMLInputElement>(`input.nl-url[data-id="${id}"]`);
+      const sortEl = document.querySelector<HTMLInputElement>(`input.nl-sort[data-id="${id}"]`);
+      const tabEl = document.querySelector<HTMLInputElement>(`input.nl-newtab[data-id="${id}"]`);
+      if (!label || !url) return;
+      try {
+        await api(`/api/admin/nav-links/${id}`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            label: label.value.trim(),
+            url: url.value.trim(),
+            new_tab: tabEl?.checked ? 1 : 0,
+            sort: Number(sortEl?.value || 0),
+          }),
+        });
+        toast('已保存');
+        window.setTimeout(() => window.location.reload(), 500);
+      } catch (err) {
+        toast((err as Error).message, 'err');
+      }
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-nl-del]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.nlDel;
+      if (!id) return;
+      if (!window.confirm('删除这个菜单链接？')) return;
+      try {
+        await api(`/api/admin/nav-links/${id}`, { method: 'DELETE' });
+        toast('已删除');
+        window.setTimeout(() => window.location.reload(), 400);
+      } catch (err) {
+        toast((err as Error).message, 'err');
+      }
+    });
+  });
+}
+
 /* ------------------------------------------------- 独立页面编辑器（文本域） */
 
 function mountPageEditor(): void {
@@ -1146,6 +1192,7 @@ function mountPageEditor(): void {
 function boot(): void {
   mountEditor();
   mountPageEditor();
+  mountNavLinks();
   mountMedia();
   mountSettings();
   mountAboutEditor();

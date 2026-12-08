@@ -542,10 +542,13 @@ export function registerAdmin(r: Router): void {
     const pages = await env.DB.prepare('SELECT * FROM pages ORDER BY sort ASC, id ASC').all<V.PageRow>();
     const links = await env.DB.prepare('SELECT * FROM nav_links ORDER BY sort ASC, id ASC').all<V.NavLinkRow>();
     const csrf = A.issueCsrf(ctx.req);
+    const linkRows = links.results || [];
+    const nextSort = linkRows.reduce((max, l) => Math.max(max, Number(l.sort) || 0), -1) + 1;
     const page = V.pagesPage(settings, ctx.user, {
       pages: pages.results || [],
-      links: links.results || [],
+      links: linkRows,
       csrf: csrf.token,
+      nextSort,
     });
     return withCookie(html(page), csrf.cookie);
   });
@@ -630,6 +633,35 @@ export function registerAdmin(r: Router): void {
     const id = Number(ctx.params.id);
     if (Number.isFinite(id) && id > 0) await ctx.env.DB.prepare('DELETE FROM nav_links WHERE id = ?').bind(id).run();
     return redirect('/admin/pages');
+  });
+
+  r.put('/api/admin/nav-links/:id', async (ctx) => {
+    const blocked = await apiGuard(ctx);
+    if (blocked) return blocked;
+    const id = Number(ctx.params.id);
+    if (!Number.isFinite(id) || id <= 0) return bad('bad id');
+    const body = await readJson<{ label?: string; url?: string; new_tab?: unknown; sort?: unknown }>(ctx.req);
+    const label = String(body?.label ?? '').trim().slice(0, 24);
+    const url = String(body?.url ?? '').trim().slice(0, 300);
+    if (!label) return bad('名称不能为空');
+    if (!/^https?:\/\/|^\//i.test(url)) return bad('链接要以 http(s):// 或 / 开头');
+    const exists = await ctx.env.DB.prepare('SELECT id FROM nav_links WHERE id = ?').bind(id).first<{ id: number }>();
+    if (!exists) return bad('链接不存在', 404);
+    const newTab = body?.new_tab ? 1 : 0;
+    const sort = Number.isFinite(Number(body?.sort)) ? Math.max(-999, Math.min(999, Math.floor(Number(body?.sort)))) : 0;
+    await ctx.env.DB.prepare('UPDATE nav_links SET label = ?, url = ?, new_tab = ?, sort = ? WHERE id = ?')
+      .bind(label, url, newTab, sort, id)
+      .run();
+    return json({ ok: true, id, label, url, new_tab: newTab, sort });
+  });
+
+  r.delete('/api/admin/nav-links/:id', async (ctx) => {
+    const blocked = await apiGuard(ctx);
+    if (blocked) return blocked;
+    const id = Number(ctx.params.id);
+    if (!Number.isFinite(id) || id <= 0) return bad('bad id');
+    await ctx.env.DB.prepare('DELETE FROM nav_links WHERE id = ?').bind(id).run();
+    return json({ ok: true });
   });
 
   r.post('/api/admin/upload', async (ctx) => {
