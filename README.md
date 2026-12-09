@@ -9,13 +9,23 @@
 ![首页](docs/screenshots/home.png)
 
 <details>
-<summary>更多截图</summary>
+<summary>更多截图（前台 + 后台）</summary>
+
+**前台**
 
 ![搜索弹层](docs/screenshots/search.png)
 ![二级菜单](docs/screenshots/nav-dropdown.png)
 ![文章页](docs/screenshots/article.png)
+
+**后台**
+
+![概览](docs/screenshots/admin-dashboard.png)
+![文章列表](docs/screenshots/admin-posts.png)
 ![编辑器](docs/screenshots/editor.png)
-![菜单管理](docs/screenshots/admin-nav.png)
+![分类管理](docs/screenshots/admin-categories.png)
+![菜单与页面](docs/screenshots/admin-nav.png)
+![媒体库](docs/screenshots/admin-media.png)
+![设置](docs/screenshots/admin-settings.png)
 
 </details>
 

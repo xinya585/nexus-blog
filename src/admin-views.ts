@@ -292,8 +292,8 @@ export function categoriesPage(
       <td class="mono" style="width:88px">
         <div style="display:flex;align-items:center;gap:4px">
           <span style="color:var(--dim-2)">${String(i + 1).padStart(2, '0')}</span>
-          <button class="btn ghost sm" style="width:30px;padding:0;justify-content:center" type="button" data-cat-up="${c.id}"${i === 0 ? ' disabled' : ''} title="上移">↑</button>
-          <button class="btn ghost sm" style="width:30px;padding:0;justify-content:center" type="button" data-cat-down="${c.id}"${i === categories.length - 1 ? ' disabled' : ''} title="下移">↓</button>
+          <button class="btn ghost sm" style="width:28px;padding:0;justify-content:center" type="button" data-cat-up="${c.id}"${i === 0 ? ' disabled' : ''} title="上移"><svg class="i" style="width:13px;height:13px" viewBox="0 0 24 24"><path d="M6 14.5l6-6 6 6"/></svg></button>
+          <button class="btn ghost sm" style="width:28px;padding:0;justify-content:center" type="button" data-cat-down="${c.id}"${i === categories.length - 1 ? ' disabled' : ''} title="下移"><svg class="i" style="width:13px;height:13px" viewBox="0 0 24 24"><path d="M6 9.5l6 6 6-6"/></svg></button>
         </div>
       </td>
       <td><input class="input cat-name" data-id="${c.id}" value="${esc(c.name)}" style="max-width:280px"></td>
@@ -314,7 +314,7 @@ export function categoriesPage(
       <input class="input" id="cat-new" placeholder="分类名称，例如：教程 / 随笔 / 折腾" style="max-width:320px">
       <button class="btn primary sm" type="button" id="cat-add">添加分类</button>
     </div>
-    <p class="hint" style="margin:10px 0 0">分类用于把文章分组，一篇文章归属一个分类；<b>↑ ↓ 调整顺序</b>，顺序会同步到文章页顶部的分类按钮。</p>
+    <p class="hint" style="margin:10px 0 0">分类用于把文章分组，<b>一篇文章可以勾选多个分类</b>（勾选中最靠前的一个作为主分类，用于列表与导出）；用 ↑ ↓ 调整顺序，顺序会同步到文章页顶部的分类按钮。</p>
   </section>
   <section class="panel panel-pad">
     ${categories.length
