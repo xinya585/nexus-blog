@@ -765,8 +765,8 @@ export function pagesPage(
     const last = group.length - 1;
     return `<td style="width:118px"><div style="display:flex;align-items:center;gap:4px">
         <span class="mono" style="color:var(--dim-2);min-width:20px;text-align:right">${idx + 1}</span>
-        <button class="btn ghost sm" style="width:28px;padding:0;justify-content:center;font-size:14px;line-height:1" type="button" data-nl-up="${l.id}" data-group="${groupKey}"${idx <= 0 ? ' disabled' : ''} title="上移">↑</button>
-        <button class="btn ghost sm" style="width:28px;padding:0;justify-content:center;font-size:14px;line-height:1" type="button" data-nl-down="${l.id}" data-group="${groupKey}"${idx >= last ? ' disabled' : ''} title="下移">↓</button>
+        <button class="btn ghost sm" style="width:28px;padding:0;justify-content:center" type="button" data-nl-up="${l.id}" data-group="${groupKey}"${idx <= 0 ? ' disabled' : ''} title="上移"><svg class="i" style="width:13px;height:13px" viewBox="0 0 24 24"><path d="M6 14.5l6-6 6 6"/></svg></button>
+        <button class="btn ghost sm" style="width:28px;padding:0;justify-content:center" type="button" data-nl-down="${l.id}" data-group="${groupKey}"${idx >= last ? ' disabled' : ''} title="下移"><svg class="i" style="width:13px;height:13px" viewBox="0 0 24 24"><path d="M6 9.5l6 6 6-6"/></svg></button>
       </div></td>`;
   };
 
