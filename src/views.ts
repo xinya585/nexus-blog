@@ -349,7 +349,7 @@ export function postCard(post: PostRow): string {
   return `<a class="post-card" href="/post/${encodeURIComponent(post.slug)}">
     ${cover}
     <div class="post-card-body">
-      <div class="meta"><span>${formatDate(post.published_at || post.created_at)}</span><span>·</span><span>${post.reading_time || 1} 分钟</span></div>
+      <div class="meta"><span>${formatDate(post.published_at || post.created_at)}</span><span>·</span><span>${post.reading_time || 1} 分钟</span><span>·</span><span>${post.views} 次浏览</span></div>
       <h3>${esc(post.title)}</h3>
       <p>${esc(post.summary || excerptFrom(post.content, 96))}</p>
     </div>
@@ -515,8 +515,8 @@ export function postPage(settings: Settings, url: URL, data: ArticleData): strin
       <a class="btn ghost sm" href="/">← 返回列表</a>
     </div>
     ${data.prev || data.next ? `<nav class="post-nav">
-      ${data.prev ? `<a href="/post/${encodeURIComponent(data.prev.slug)}"><span class="lbl">← 上一篇</span><span class="ttl">${esc(data.prev.title)}</span></a>` : '<span></span>'}
-      ${data.next ? `<a class="next" href="/post/${encodeURIComponent(data.next.slug)}"><span class="lbl">下一篇 →</span><span class="ttl">${esc(data.next.title)}</span></a>` : ''}
+      ${data.prev ? `<a href="/post/${encodeURIComponent(data.prev.slug)}"><span class="lbl">← 上一篇 · ${data.prev.views} 次浏览</span><span class="ttl">${esc(data.prev.title)}</span></a>` : '<span></span>'}
+      ${data.next ? `<a class="next" href="/post/${encodeURIComponent(data.next.slug)}"><span class="lbl">下一篇 · ${data.next.views} 次浏览 →</span><span class="ttl">${esc(data.next.title)}</span></a>` : ''}
     </nav>` : ''}
   </article>
 </main>`;
