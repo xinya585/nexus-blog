@@ -116,8 +116,9 @@ async function ensurePageSlug(env: Env, raw: string, title: string, ignoreId: nu
 
 async function listCategories(env: Env): Promise<{ id: number; name: string; count: number; sort: number }[]> {
   const { results } = await env.DB.prepare(
-    `SELECT c.id, c.name, c.sort, COUNT(p.id) AS n FROM categories c
-       LEFT JOIN posts p ON p.category_id = c.id
+    `SELECT c.id, c.name, c.sort, COUNT(DISTINCT p.id) AS n FROM categories c
+       LEFT JOIN post_categories pc ON pc.category_id = c.id
+       LEFT JOIN posts p ON p.id = pc.post_id
       GROUP BY c.id ORDER BY c.sort ASC, c.id ASC`,
   ).all<{ id: number; name: string; sort: number; n: number }>();
   return (results || []).map((r) => ({
@@ -134,11 +135,63 @@ function cleanCategoryName(input: unknown): string | null {
   return name.slice(0, 24);
 }
 
-async function resolveCategoryId(env: Env, input: unknown): Promise<number | null> {
-  const id = Number(input);
-  if (!Number.isFinite(id) || id <= 0) return null;
-  const row = await env.DB.prepare('SELECT id FROM categories WHERE id = ?').bind(id).first<{ id: number }>();
-  return row ? Number(row.id) : null;
+/** 二级菜单只挂在一级条目下；父级自己若是子项则拒绝，避免多级嵌套。 */
+async function resolveNavParent(env: Env, input: unknown, selfId: number | null): Promise<number | null> {
+  const pid = Number(input);
+  if (!Number.isFinite(pid) || pid <= 0) return null;
+  if (selfId && pid === selfId) return null;
+  const row = await env.DB.prepare('SELECT id, parent_id FROM nav_links WHERE id = ?')
+    .bind(pid)
+    .first<{ id: number; parent_id: number | null }>();
+  if (!row || row.parent_id) return null;
+  return Number(row.id);
+}
+
+/** 同一分组（同一个父级）内取下一个排序号，新条目自动排到末尾。 */
+async function nextNavSort(env: Env, parentId: number | null): Promise<number> {
+  const row = parentId
+    ? await env.DB.prepare('SELECT COALESCE(MAX(sort), 0) AS m FROM nav_links WHERE parent_id = ?')
+        .bind(parentId)
+        .first<{ m: number }>()
+    : await env.DB.prepare('SELECT COALESCE(MAX(sort), 0) AS m FROM nav_links WHERE parent_id IS NULL')
+        .first<{ m: number }>();
+  return (Number(row?.m) || 0) + 1;
+}
+
+/** 一篇文章可归入多个分类：入参既接受数组，也兼容旧的单个 category_id。 */async function resolveCategoryIds(env: Env, input: unknown): Promise<number[]> {
+  const raw = Array.isArray(input) ? input : input === null || input === undefined || input === '' ? [] : [input];
+  const wanted: number[] = [];
+  for (const v of raw) {
+    const n = Number(v);
+    if (Number.isFinite(n) && n > 0 && !wanted.includes(n)) wanted.push(n);
+  }
+  if (!wanted.length) return [];
+  const { results } = await env.DB.prepare(
+    `SELECT id FROM categories WHERE id IN (${wanted.map(() => '?').join(',')})`,
+  )
+    .bind(...wanted)
+    .all<{ id: number }>();
+  const valid = new Set((results || []).map((r) => Number(r.id)));
+  return wanted.filter((id) => valid.has(id)).slice(0, 12);
+}
+
+/** 写入关联表；主分类（posts.category_id）取第一个，便于旧逻辑与列表排序兼容。 */
+async function savePostCategories(env: Env, postId: number, ids: number[]): Promise<void> {
+  await env.DB.prepare('DELETE FROM post_categories WHERE post_id = ?').bind(postId).run();
+  if (!ids.length) return;
+  const stmt = env.DB.prepare('INSERT OR IGNORE INTO post_categories (post_id, category_id) VALUES (?, ?)');
+  await env.DB.batch(ids.map((cid) => stmt.bind(postId, cid)));
+}
+
+async function postCategoryIds(env: Env, post: PostRow): Promise<number[]> {
+  const { results } = await env.DB.prepare(
+    'SELECT category_id FROM post_categories WHERE post_id = ? ORDER BY category_id ASC',
+  )
+    .bind(post.id)
+    .all<{ category_id: number }>();
+  const ids = (results || []).map((r) => Number(r.category_id));
+  if (!ids.length && post.category_id) return [Number(post.category_id)];
+  return ids;
 }
 
 const MIME_EXT: Record<string, string> = {
@@ -292,9 +345,9 @@ export function registerAdmin(r: Router): void {
       binds.push(status);
     }
     if (catParam === 'none') {
-      where.push('p.category_id IS NULL');
+      where.push('NOT EXISTS (SELECT 1 FROM post_categories pc WHERE pc.post_id = p.id)');
     } else if (Number(catParam) > 0) {
-      where.push('p.category_id = ?');
+      where.push('EXISTS (SELECT 1 FROM post_categories pc WHERE pc.post_id = p.id AND pc.category_id = ?)');
       binds.push(Number(catParam));
     }
     const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
@@ -310,8 +363,9 @@ export function registerAdmin(r: Router): void {
       .first<{ n: number }>();
     const total = Number(totalRow?.n || 0);
     const rows = await env.DB.prepare(
-      `SELECT p.*, c.name AS category_name FROM posts p
-         LEFT JOIN categories c ON c.id = p.category_id
+      `SELECT p.*, (SELECT GROUP_CONCAT(c.name, ' / ') FROM post_categories pc
+           JOIN categories c ON c.id = pc.category_id
+          WHERE pc.post_id = p.id ORDER BY c.sort ASC, c.id ASC) AS category_name FROM posts p
          ${whereSql} ORDER BY ${orderSql} LIMIT ? OFFSET ?`,
     )
       .bind(...binds, size, offset)
@@ -335,7 +389,7 @@ export function registerAdmin(r: Router): void {
     if (!ctx.user) return redirect('/admin/login');
     const settings = await loadSettings(ctx.env);
     const categories = await listCategories(ctx.env);
-    const page = V.editorPage(settings, ctx.user, null, categories);
+    const page = V.editorPage(settings, ctx.user, null, categories, []);
     const csrf = A.issueCsrf(ctx.req);
     return withCookie(html(page), csrf.cookie);
   });
@@ -347,7 +401,8 @@ export function registerAdmin(r: Router): void {
     if (!post) return redirect('/admin/posts');
     const settings = await loadSettings(ctx.env);
     const categories = await listCategories(ctx.env);
-    const page = V.editorPage(settings, ctx.user, post, categories);
+    const selected = await postCategoryIds(ctx.env, post);
+    const page = V.editorPage(settings, ctx.user, post, categories, selected);
     const csrf = A.issueCsrf(ctx.req);
     return withCookie(html(page), csrf.cookie);
   });
@@ -401,7 +456,8 @@ export function registerAdmin(r: Router): void {
     const summary = String(body.summary || '').trim() || excerptFrom(content, 140);
     const cover = String(body.cover || '').trim() || null;
     const featured = body.featured ? 1 : 0;
-    const categoryId = await resolveCategoryId(ctx.env, body.category_id);
+    const categoryIds = await resolveCategoryIds(ctx.env, body.category_ids ?? body.category_id);
+    const categoryId = categoryIds[0] ?? null;
 
     const res = await ctx.env.DB.prepare(
       `INSERT INTO posts (slug, title, summary, content, cover, status, featured, views, reading_time, published_at, category_id, created_at, updated_at)
@@ -421,6 +477,7 @@ export function registerAdmin(r: Router): void {
       )
       .run();
     const id = Number(res.meta.last_row_id);
+    await savePostCategories(ctx.env, id, categoryIds);
     if (featured && status === 'published') {
       await ctx.env.DB.prepare('UPDATE posts SET featured = 0 WHERE id <> ?').bind(id).run();
     }
@@ -443,7 +500,8 @@ export function registerAdmin(r: Router): void {
     const summary = String(body.summary || '').trim() || excerptFrom(content, 140);
     const cover = String(body.cover || '').trim() || null;
     const featured = body.featured ? 1 : 0;
-    const categoryId = await resolveCategoryId(ctx.env, body.category_id);
+    const categoryIds = await resolveCategoryIds(ctx.env, body.category_ids ?? body.category_id);
+    const categoryId = categoryIds[0] ?? null;
     const publishedAt = status === 'published' ? existing.published_at || new Date().toISOString() : null;
 
     const update = ctx.env.DB.prepare(
@@ -468,6 +526,7 @@ export function registerAdmin(r: Router): void {
       ops.push(ctx.env.DB.prepare('UPDATE posts SET featured = 0 WHERE id <> ?').bind(id));
     }
     await ctx.env.DB.batch(ops);
+    await savePostCategories(ctx.env, id, categoryIds);
     return json({ ok: true, id, slug });
   });
 
@@ -476,7 +535,10 @@ export function registerAdmin(r: Router): void {
     if (blocked) return blocked;
     const id = Number(ctx.params.id);
     if (!Number.isFinite(id)) return bad('bad id');
-    await ctx.env.DB.prepare('DELETE FROM posts WHERE id = ?').bind(id).run();
+    await ctx.env.DB.batch([
+      ctx.env.DB.prepare('DELETE FROM post_categories WHERE post_id = ?').bind(id),
+      ctx.env.DB.prepare('DELETE FROM posts WHERE id = ?').bind(id),
+    ]);
     return json({ ok: true });
   });
 
@@ -528,8 +590,11 @@ export function registerAdmin(r: Router): void {
     if (blocked) return blocked;
     const id = Number(ctx.params.id);
     if (!Number.isFinite(id)) return bad('bad id');
-    await ctx.env.DB.prepare('UPDATE posts SET category_id = NULL WHERE category_id = ?').bind(id).run();
-    await ctx.env.DB.prepare('DELETE FROM categories WHERE id = ?').bind(id).run();
+    await ctx.env.DB.batch([
+      ctx.env.DB.prepare('DELETE FROM post_categories WHERE category_id = ?').bind(id),
+      ctx.env.DB.prepare('UPDATE posts SET category_id = NULL WHERE category_id = ?').bind(id),
+      ctx.env.DB.prepare('DELETE FROM categories WHERE id = ?').bind(id),
+    ]);
     return json({ ok: true });
   });
 
@@ -590,7 +655,7 @@ export function registerAdmin(r: Router): void {
       )
         .bind(slug, title, content, status, inNav, sort, id)
         .run();
-      return redirect(`/admin/pages/${id}`);
+      return redirect(`/admin/pages/${id}?saved=1`);
     }
     const res = await ctx.env.DB.prepare(
       `INSERT INTO pages (slug, title, content, status, in_nav, sort) VALUES (?, ?, ?, ?, ?, ?)`,
@@ -598,7 +663,7 @@ export function registerAdmin(r: Router): void {
       .bind(slug, title, content, status, inNav, sort)
       .run();
     const newId = Number(res.meta.last_row_id);
-    return redirect(newId > 0 ? `/admin/pages/${newId}` : '/admin/pages');
+    return redirect(newId > 0 ? `/admin/pages/${newId}?saved=1` : '/admin/pages');
   });
 
   r.post('/admin/pages/:id/delete', async (ctx) => {
@@ -617,13 +682,15 @@ export function registerAdmin(r: Router): void {
     const label = (form.label || '').trim().slice(0, 24);
     const url = (form.url || '').trim().slice(0, 300);
     const okUrl = /^https:\/\/|^http:\/\/|^\//i.test(url);
-    if (!label || !okUrl) return redirect('/admin/pages');
+    const parentId = await resolveNavParent(ctx.env, form.parent_id, null);
+    /* 一级菜单可以不填链接（只显示名字，当纯分组），二级菜单必须有链接 */
+    if (!label || (url && !okUrl) || (!url && parentId)) return redirect('/admin/pages');
     const newTab = form.new_tab ? 1 : 0;
-    const sort = Number.isFinite(Number(form.sort)) ? Math.max(-999, Math.min(999, Math.floor(Number(form.sort)))) : 0;
-    await ctx.env.DB.prepare('INSERT INTO nav_links (label, url, new_tab, sort) VALUES (?, ?, ?, ?)')
-      .bind(label, url, newTab, sort)
+    const sort = await nextNavSort(ctx.env, parentId);
+    await ctx.env.DB.prepare('INSERT INTO nav_links (label, url, new_tab, sort, parent_id) VALUES (?, ?, ?, ?, ?)')
+      .bind(label, url, newTab, sort, parentId)
       .run();
-    return redirect('/admin/pages');
+    return redirect('/admin/pages?nav=1');
   });
 
   r.post('/admin/nav-links/:id/delete', async (ctx) => {
@@ -631,7 +698,12 @@ export function registerAdmin(r: Router): void {
     const form = await readForm(ctx.req);
     if (!A.checkCsrf(ctx.req, form.csrf || null)) return redirect('/admin/pages');
     const id = Number(ctx.params.id);
-    if (Number.isFinite(id) && id > 0) await ctx.env.DB.prepare('DELETE FROM nav_links WHERE id = ?').bind(id).run();
+    if (Number.isFinite(id) && id > 0) {
+      await ctx.env.DB.batch([
+        ctx.env.DB.prepare('UPDATE nav_links SET parent_id = NULL WHERE parent_id = ?').bind(id),
+        ctx.env.DB.prepare('DELETE FROM nav_links WHERE id = ?').bind(id),
+      ]);
+    }
     return redirect('/admin/pages');
   });
 
@@ -640,19 +712,54 @@ export function registerAdmin(r: Router): void {
     if (blocked) return blocked;
     const id = Number(ctx.params.id);
     if (!Number.isFinite(id) || id <= 0) return bad('bad id');
-    const body = await readJson<{ label?: string; url?: string; new_tab?: unknown; sort?: unknown }>(ctx.req);
+    const body = await readJson<{
+      label?: string;
+      url?: string;
+      new_tab?: unknown;
+      parent_id?: unknown;
+    }>(ctx.req);
     const label = String(body?.label ?? '').trim().slice(0, 24);
     const url = String(body?.url ?? '').trim().slice(0, 300);
     if (!label) return bad('名称不能为空');
-    if (!/^https?:\/\/|^\//i.test(url)) return bad('链接要以 http(s):// 或 / 开头');
-    const exists = await ctx.env.DB.prepare('SELECT id FROM nav_links WHERE id = ?').bind(id).first<{ id: number }>();
+    if (url && !/^https?:\/\/|^\//i.test(url)) return bad('链接要以 http(s):// 或 / 开头');
+    const exists = await ctx.env.DB.prepare('SELECT id, parent_id, sort FROM nav_links WHERE id = ?')
+      .bind(id)
+      .first<{ id: number; parent_id: number | null; sort: number }>();
     if (!exists) return bad('链接不存在', 404);
     const newTab = body?.new_tab ? 1 : 0;
-    const sort = Number.isFinite(Number(body?.sort)) ? Math.max(-999, Math.min(999, Math.floor(Number(body?.sort)))) : 0;
-    await ctx.env.DB.prepare('UPDATE nav_links SET label = ?, url = ?, new_tab = ?, sort = ? WHERE id = ?')
-      .bind(label, url, newTab, sort, id)
+    const parentId = await resolveNavParent(ctx.env, body?.parent_id, id);
+    /* 如果这一条本身有子项，就不能再挂到别人下面 */
+    const kid = await ctx.env.DB.prepare('SELECT id FROM nav_links WHERE parent_id = ? LIMIT 1')
+      .bind(id)
+      .first<{ id: number }>();
+    const finalParent = kid ? null : parentId;
+    if (!url && finalParent) return bad('二级菜单必须填链接');
+    const parentChanged = Number(exists.parent_id || 0) !== Number(finalParent || 0);
+    const sort = parentChanged ? await nextNavSort(ctx.env, finalParent) : Number(exists.sort) || 1;
+    await ctx.env.DB.prepare('UPDATE nav_links SET label = ?, url = ?, new_tab = ?, sort = ?, parent_id = ? WHERE id = ?')
+      .bind(label, url, newTab, sort, finalParent, id)
       .run();
-    return json({ ok: true, id, label, url, new_tab: newTab, sort });
+    return json({ ok: true, id, label, url, new_tab: newTab, sort, parent_id: finalParent });
+  });
+
+  /** 同组内重排：前端传该分组当前的 id 序列，服务端按 1..n 重写 sort，避免重复数字相互覆盖。 */
+  r.post('/api/admin/nav-links/order', async (ctx) => {
+    const blocked = await apiGuard(ctx);
+    if (blocked) return blocked;
+    const body = await readJson<{ ids?: unknown[] }>(ctx.req);
+    const ids = (body?.ids || []).map((v) => Number(v)).filter((v) => Number.isFinite(v) && v > 0);
+    if (!ids.length) return bad('缺少菜单顺序');
+    const { results } = await ctx.env.DB.prepare(
+      `SELECT id, parent_id FROM nav_links WHERE id IN (${ids.map(() => '?').join(',')})`,
+    )
+      .bind(...ids)
+      .all<{ id: number; parent_id: number | null }>();
+    const rows = results || [];
+    const groups = new Set(rows.map((r) => String(r.parent_id || 0)));
+    if (groups.size > 1) return bad('只能在同一分组内排序');
+    const stmt = ctx.env.DB.prepare('UPDATE nav_links SET sort = ? WHERE id = ?');
+    await ctx.env.DB.batch(ids.map((id, i) => stmt.bind(i + 1, id)));
+    return json({ ok: true, ids });
   });
 
   r.delete('/api/admin/nav-links/:id', async (ctx) => {
@@ -660,9 +767,12 @@ export function registerAdmin(r: Router): void {
     if (blocked) return blocked;
     const id = Number(ctx.params.id);
     if (!Number.isFinite(id) || id <= 0) return bad('bad id');
-    await ctx.env.DB.prepare('DELETE FROM nav_links WHERE id = ?').bind(id).run();
+    await ctx.env.DB.batch([
+      ctx.env.DB.prepare('UPDATE nav_links SET parent_id = NULL WHERE parent_id = ?').bind(id),
+      ctx.env.DB.prepare('DELETE FROM nav_links WHERE id = ?').bind(id),
+    ]);
     return json({ ok: true });
-  });
+    });
 
   r.post('/api/admin/upload', async (ctx) => {
     if (!ctx.user) return unauthorized();

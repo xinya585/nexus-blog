@@ -31,6 +31,7 @@ export interface NavItem {
   label: string;
   href: string;
   external: boolean;
+  children?: NavItem[];
 }
 
 const navStore = new WeakMap<Settings, NavItem[]>();
@@ -49,14 +50,37 @@ async function loadNav(env: Env): Promise<NavItem[]> {
     for (const p of pages.results || []) {
       out.push({ label: p.title, href: `/p/${encodeURIComponent(p.slug)}`, external: false });
     }
-    const links = await env.DB.prepare(`SELECT label, url FROM nav_links ORDER BY sort ASC, id ASC`).all<{
-      label: string;
-      url: string;
-    }>();
-    for (const l of links.results || []) {
-      const href = (l.url || '').trim();
-      if (!href) continue;
-      out.push({ label: l.label, href, external: !href.startsWith('/') });
+    const links = await env.DB.prepare(
+      `SELECT id, label, url, parent_id FROM nav_links ORDER BY sort ASC, id ASC`,
+    ).all<{ id: number; label: string; url: string; parent_id: number | null }>();
+    const rows = links.results || [];
+    const byId = new Map<number, { id: number; label: string; url: string; parent_id: number | null }>();
+    for (const r of rows) byId.set(Number(r.id), r);
+
+    const toItem = (r: { label: string; url: string }): NavItem => {
+      const href = (r.url || '').trim();
+      return { label: r.label, href, external: !!href && !href.startsWith('/') };
+    };
+
+    /* 只有一级条目能当父节点：父节点若自己也有父节点，则把子项提升为一级，避免多级嵌套 */
+    const isTop = (r: { parent_id: number | null }): boolean => {
+      if (!r.parent_id) return true;
+      const p = byId.get(Number(r.parent_id));
+      return !p || !!p.parent_id;
+    };
+
+    for (const r of rows) {
+      if (!isTop(r)) continue;
+      const item = toItem(r);
+      const kids = rows.filter((c) => Number(c.parent_id) === Number(r.id));
+      /* 一级菜单允许不填链接：只显示名字，靠子项撑起下拉；没有子项就没意义，直接跳过 */
+      if (!item.href && !kids.length) continue;
+      if (kids.length) {
+        item.children = kids
+          .filter((c) => (c.url || '').trim())
+          .map((c) => toItem(c));
+      }
+      out.push(item);
     }
     return out;
   } catch {
@@ -230,13 +254,27 @@ export function layout(opts: LayoutOptions): string {
     .map(([href, label]) => `<a href="${href}"${active === href ? ' aria-current="page"' : ''}>${label}</a>`)
     .join('');
 
+  const linkHtml = (it: NavItem, cls = ''): string =>
+    `<a${cls ? ` class="${cls}"` : ''} href="${esc(it.href)}"${it.external ? ' target="_blank" rel="noopener"' : ''}${
+      active === it.href ? ' aria-current="page"' : ''
+    }>${esc(it.label)}${it.external ? '<span class="nav-ext" aria-hidden="true">↗</span>' : ''}</a>`;
+
   const extraNav = navOf(settings)
-    .map(
-      (it) =>
-        `<a href="${esc(it.href)}"${it.external ? ' target="_blank" rel="noopener"' : ''}${
-          active === it.href ? ' aria-current="page"' : ''
-        }>${esc(it.label)}${it.external ? '<span class="nav-ext" aria-hidden="true">↗</span>' : ''}</a>`,
-    )
+    .map((it) => {
+      if (!it.children || !it.children.length) return linkHtml(it);
+      /* 不填链接的一级菜单用 span 当触发器：只显示名字，不产生可点击的跳转 */
+      const trigger = it.href
+        ? `<a href="${esc(it.href)}"${it.external ? ' target="_blank" rel="noopener"' : ''}${
+            active === it.href ? ' aria-current="page"' : ''
+          } aria-haspopup="true">${esc(it.label)}<span class="nav-caret" aria-hidden="true">▾</span></a>`
+        : `<span class="nav-drop-tab" role="button" tabindex="0" aria-haspopup="true">${esc(it.label)}<span class="nav-caret" aria-hidden="true">▾</span></span>`;
+      return `<div class="nav-drop">
+        ${trigger}
+        <div class="nav-sub" role="menu">
+          <div class="nav-sub-inner">${it.children.map((c) => linkHtml(c, 'nav-sub-link')).join('')}</div>
+        </div>
+      </div>`;
+    })
     .join('');
 
   const nav = `${baseNav}${extraNav}<a href="/about"${active === '/about' ? ' aria-current="page"' : ''}>关于</a>`;
@@ -258,7 +296,7 @@ ${canonical ? `<meta property="og:url" content="${esc(canonical)}">` : ''}
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="${esc(favicon)}"${/\.svg(?:[?#].*)?$/i.test(favicon) ? ' type="image/svg+xml"' : ''}>
 <link rel="alternate" type="application/rss+xml" title="${esc(siteTitle)}" href="/rss.xml">
-<link rel="stylesheet" href="/assets/site.css?v=46">
+<link rel="stylesheet" href="/assets/site.css?v=55">
 <script src="/theme.js?v=2"></script>
 ${opts.head || ''}
 </head>
@@ -267,13 +305,25 @@ ${opts.hideChrome ? '' : `<header class="site-head">
   <div class="wrap nav">
     <a class="brand" href="/">${logoMark(settings, 30)}<b>${esc(siteTitle)}</b><em>v0.1</em></a>
     <nav class="nav-links">${nav}</nav>
-    <form class="nav-search" action="/search" method="get" role="search">
-      <input type="search" name="q" placeholder="搜索…" aria-label="搜索文章" autocomplete="off">
-      <button type="submit" aria-label="搜索">${ICON.search}</button>
-    </form>
+    <button class="nav-search-btn" type="button" data-search-open aria-label="搜索文章" aria-haspopup="dialog">${ICON.search}</button>
     ${themeSwitch()}
   </div>
-</header>`}
+</header>
+<div class="nx-search" data-search-modal hidden>
+  <div class="nx-search-box" role="dialog" aria-modal="true" aria-label="搜索文章">
+    <div class="nx-search-head">
+      <span class="nx-dot"></span><b>搜索文章</b>
+      <button class="nx-search-close" type="button" data-search-close aria-label="关闭搜索">×</button>
+    </div>
+    <form action="/search" method="get" role="search">
+      <div class="nx-search-field">
+        <input type="search" name="q" placeholder="输入标题或正文关键词…" aria-label="搜索关键词" autocomplete="off" data-search-input>
+        <button class="btn primary" type="submit">搜索</button>
+      </div>
+      <p class="nx-search-tip">回车直接搜，结果按匹配度排序。</p>
+    </form>
+  </div>
+</div>`}
 ${content}
 ${opts.hideChrome ? '' : `<footer class="site-foot">
   <div class="wrap foot-inner">
@@ -285,7 +335,7 @@ ${opts.hideChrome ? '' : `<footer class="site-foot">
     </div>
   </div>
 </footer>`}
-<script src="/site.js?v=9" defer></script>
+<script src="/site.js?v=11" defer></script>
 </body>
 </html>`;
 }
@@ -422,7 +472,7 @@ export interface ArticleData {
   toc: { id: string; text: string; level: number }[];
   prev: PostRow | null;
   next: PostRow | null;
-  category?: { id: number; name: string } | null;
+  categories?: { id: number; name: string }[];
 }
 
 export function postPage(settings: Settings, url: URL, data: ArticleData): string {
@@ -448,7 +498,9 @@ export function postPage(settings: Settings, url: URL, data: ArticleData): strin
         <span>${formatDate(published)}</span><span>·</span>
         <span>${post.reading_time || 1} 分钟阅读</span><span>·</span>
         <span>${post.views} 次浏览</span>
-        ${data.category ? `<span>·</span><a class="meta-cat" href="/posts?category=${data.category.id}">${esc(data.category.name)}</a>` : ''}
+        ${(data.categories || [])
+          .map((c) => `<span>·</span><a class="meta-cat" href="/posts?category=${c.id}">${esc(c.name)}</a>`)
+          .join('')}
       </div>
       <h1>${esc(post.title)}</h1>
       ${post.summary ? `<p class="article-summary">${esc(post.summary)}</p>` : ''}

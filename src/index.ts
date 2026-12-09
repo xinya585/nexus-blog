@@ -69,8 +69,9 @@ router.get('/posts', async (ctx) => {
   const { page, size, offset } = parsePagination(url, perPage, 36);
 
   const { results: catRows } = await env.DB.prepare(
-    `SELECT c.id, c.name, COUNT(p.id) AS n FROM categories c
-       LEFT JOIN posts p ON p.category_id = c.id AND p.status = 'published'
+    `SELECT c.id, c.name, COUNT(DISTINCT p.id) AS n FROM categories c
+       LEFT JOIN post_categories pc ON pc.category_id = c.id
+       LEFT JOIN posts p ON p.id = pc.post_id AND p.status = 'published'
       GROUP BY c.id ORDER BY c.sort ASC, c.id ASC`,
   ).all<{ id: number; name: string; n: number }>();
   const categories = (catRows || []).map((c) => ({ id: Number(c.id), name: c.name, count: Number(c.n) || 0 }));
@@ -78,7 +79,9 @@ router.get('/posts', async (ctx) => {
   const wanted = Number(url.searchParams.get('category') || '');
   const current = categories.find((c) => c.id === wanted) || null;
 
-  const where = current ? `status = 'published' AND category_id = ?` : `status = 'published'`;
+  const where = current
+    ? `status = 'published' AND EXISTS (SELECT 1 FROM post_categories pc WHERE pc.post_id = posts.id AND pc.category_id = ?)`
+    : `status = 'published'`;
   const binds: unknown[] = current ? [current.id] : [];
   const totalRow = await env.DB.prepare(`SELECT COUNT(*) AS n FROM posts WHERE ${where}`)
     .bind(...binds)
@@ -135,11 +138,20 @@ router.get('/post/:slug', async (ctx) => {
     .bind(post.published_at || post.created_at)
     .first<PostRow>();
 
-  const category = post.category_id
-    ? await env.DB.prepare('SELECT id, name FROM categories WHERE id = ?')
-        .bind(post.category_id)
-        .first<{ id: number; name: string }>()
-    : null;
+  const { results: postCats } = await env.DB.prepare(
+    `SELECT c.id, c.name FROM post_categories pc
+       JOIN categories c ON c.id = pc.category_id
+      WHERE pc.post_id = ? ORDER BY c.sort ASC, c.id ASC`,
+  )
+    .bind(post.id)
+    .all<{ id: number; name: string }>();
+  let categories = (postCats || []).map((c) => ({ id: Number(c.id), name: c.name }));
+  if (!categories.length && post.category_id) {
+    const legacy = await env.DB.prepare('SELECT id, name FROM categories WHERE id = ?')
+      .bind(post.category_id)
+      .first<{ id: number; name: string }>();
+    if (legacy) categories = [{ id: Number(legacy.id), name: legacy.name }];
+  }
 
   ctx.waitUntil?.(env.DB.prepare('UPDATE posts SET views = views + 1 WHERE id = ?').bind(post.id).run());
 
@@ -150,7 +162,7 @@ router.get('/post/:slug', async (ctx) => {
       toc: rendered.toc,
       prev: prev || null,
       next: next || null,
-      category: category ? { id: Number(category.id), name: category.name } : null,
+      categories,
     }),
     200,
     { 'cache-control': 'public, max-age=0, must-revalidate' },
@@ -273,6 +285,30 @@ router.get('/media/*', async (ctx) => {
   }
   headers.set('content-length', String(object.size));
   return new Response(object.body, { status: 200, headers });
+});
+
+/* --------------------------------------------------- attachment downloads */
+
+const DOWNLOAD_NAMES: Record<string, string> = {
+  'mp-custom-rules.json': 'MoviePilot-自定义规则.json',
+  'mp-priority-rules.json': 'MoviePilot-优先级规则组.json',
+};
+
+router.get('/download/:name', async (ctx) => {
+  const name = (ctx.params.name || '').replace(/[^a-zA-Z0-9._-]/g, '');
+  if (!name) return text('not found', 404);
+  const want = DOWNLOAD_NAMES[name];
+  if (!want) return text('not found', 404);
+
+  const res = await ctx.env.ASSETS.fetch(new URL(`/files/${name}`, ctx.url));
+  if (res.status === 404) return text('not found', 404);
+
+  const headers = new Headers();
+  headers.set('content-type', 'application/json; charset=utf-8');
+  headers.set('content-disposition', `attachment; filename="${name}"; filename*=UTF-8''${encodeURIComponent(want)}`);
+  headers.set('cache-control', 'public, max-age=86400');
+  headers.set('x-content-type-options', 'nosniff');
+  return new Response(res.body, { status: 200, headers });
 });
 
 /* -------------------------------------------------------------- 404 + boot */

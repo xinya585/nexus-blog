@@ -48,7 +48,7 @@ function shell(
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#04060c">
 ${faviconTag(settings)}
-<link rel="stylesheet" href="/assets/site.css?v=47">
+<link rel="stylesheet" href="/assets/site.css?v=55">
 <script src="/theme.js?v=2"></script>
 ${head}
 </head>
@@ -86,7 +86,7 @@ ${head}
   </main>
 </div>
 <div class="toast-wrap" id="toasts"></div>
-<script src="/assets/admin.js?v=6" defer></script>
+<script src="/assets/admin.js?v=12" defer></script>
 </body>
 </html>`;
 }
@@ -121,7 +121,7 @@ export function loginPage(settings: Settings, opts: { csrf: string; error?: stri
 <title>${opts.needsSetup ? '初始化' : '登录'} · ${esc(settings.site_title)}</title>
 <meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#04060c">
-${faviconTag(settings)}<link rel="stylesheet" href="/assets/site.css?v=47">
+${faviconTag(settings)}<link rel="stylesheet" href="/assets/site.css?v=55">
 <script src="/theme.js?v=2"></script>
 </head><body>${body}</body></html>`;
 }
@@ -329,7 +329,13 @@ export function editorPage(
   user: { name: string; email: string },
   post: PostRow | null,
   categories: { id: number; name: string }[] = [],
+  selectedCategoryIds: number[] = [],
 ): string {
+  const chosen = selectedCategoryIds.length
+    ? selectedCategoryIds.map(String)
+    : post?.category_id
+      ? [String(post.category_id)]
+      : [];
   const data = {
     id: post?.id ?? null,
     slug: post?.slug || '',
@@ -340,6 +346,7 @@ export function editorPage(
     status: post?.status || 'draft',
     featured: post?.featured ? 1 : 0,
     category_id: post?.category_id ?? '',
+    category_ids: chosen,
   };
   const json = JSON.stringify(data).replace(/</g, '\\u003c');
 
@@ -422,16 +429,19 @@ export function editorPage(
       <div class="panel side-card">
         <h3>分类</h3>
         <div class="field" style="margin-bottom:0">
-          <select class="input" id="f-category">
-            <option value="">未分类</option>
+          ${categories.length
+            ? `<div id="f-categories" style="display:flex;flex-wrap:wrap;gap:6px 8px;margin-bottom:8px">
             ${categories
               .map(
-                (c) =>
-                  `<option value="${c.id}"${String(data.category_id) === String(c.id) ? ' selected' : ''}>${esc(c.name)}</option>`,
+                (c) => `<label class="cat-check" style="display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid var(--line);border-radius:999px;cursor:pointer;font-size:12px;line-height:1">
+                  <input type="checkbox" data-cat="${c.id}"${chosen.includes(String(c.id)) ? ' checked' : ''} style="margin:0;accent-color:var(--cyan)">
+                  <span>${esc(c.name)}</span>
+                </label>`,
               )
               .join('')}
-          </select>
-          <span class="hint">一篇文章归入一个分类，可在<a href="/admin/categories" style="color:var(--cyan)">分类</a>页增删改。</span>
+          </div>`
+            : `<div class="hint" style="margin-bottom:8px">还没有分类，先去<a href="/admin/categories" style="color:var(--cyan)">分类</a>页建一个。</div>`}
+          <span class="hint">可多选；按分类列表顺序，勾选中最靠前的一个作为主分类（用于列表与导出）。可在<a href="/admin/categories" style="color:var(--cyan)">分类</a>页增删改。</span>
         </div>
       </div>
 
@@ -709,6 +719,7 @@ export interface NavLinkRow {
   url: string;
   new_tab: number;
   sort: number;
+  parent_id?: number | null;
 }
 
 export function pagesPage(
@@ -726,7 +737,7 @@ export function pagesPage(
       <td><div class="t-actions">
         <a class="btn ghost sm" href="/p/${encodeURIComponent(p.slug)}" target="_blank" rel="noopener">查看</a>
         <a class="btn ghost sm" href="/admin/pages/${p.id}">编辑</a>
-        <form method="post" action="/admin/pages/${p.id}/delete" style="margin:0">
+        <form method="post" action="/admin/pages/${p.id}/delete" class="pg-del-form" data-title="${esc(p.title)}" style="margin:0">
           <input type="hidden" name="csrf" value="${esc(data.csrf)}">
           <button class="btn danger sm" type="submit">删除</button>
         </form>
@@ -735,19 +746,47 @@ export function pagesPage(
     )
     .join('');
 
-  const linkRows = data.links
-    .map(
-      (l) => `<tr>
-      <td><input class="input nl-label" data-id="${l.id}" value="${esc(l.label)}" style="max-width:220px;padding:6px 10px" aria-label="名称"></td>
-      <td><input class="input mono nl-url" data-id="${l.id}" value="${esc(l.url)}" style="width:100%;padding:6px 10px;font-size:11.5px" aria-label="链接"></td>
+  const tops = data.links.filter((l) => !l.parent_id);
+  const kidsOf = (id: number) => data.links.filter((l) => Number(l.parent_id) === Number(id));
+
+  const parentSelect = (self: NavLinkRow): string => {
+    const cur = self.parent_id ? String(self.parent_id) : '';
+    const opts = tops
+      .filter((t) => t.id !== self.id)
+      .map((t) => `<option value="${t.id}"${cur === String(t.id) ? ' selected' : ''}>${esc(t.label)}</option>`)
+      .join('');
+    return `<select class="input nl-parent" data-id="${self.id}" style="min-width:120px;padding:6px 10px;font-size:12px" aria-label="上级菜单">
+      <option value=""${cur === '' ? ' selected' : ''}>一级菜单</option>${opts}
+    </select>`;
+  };
+
+  const sortCell = (l: NavLinkRow, groupKey: string, group: NavLinkRow[]): string => {
+    const idx = group.findIndex((x) => x.id === l.id);
+    const last = group.length - 1;
+    return `<td style="width:118px"><div style="display:flex;align-items:center;gap:4px">
+        <span class="mono" style="color:var(--dim-2);min-width:20px;text-align:right">${idx + 1}</span>
+        <button class="btn ghost sm" style="width:28px;padding:0;justify-content:center;font-size:14px;line-height:1" type="button" data-nl-up="${l.id}" data-group="${groupKey}"${idx <= 0 ? ' disabled' : ''} title="上移">↑</button>
+        <button class="btn ghost sm" style="width:28px;padding:0;justify-content:center;font-size:14px;line-height:1" type="button" data-nl-down="${l.id}" data-group="${groupKey}"${idx >= last ? ' disabled' : ''} title="下移">↓</button>
+      </div></td>`;
+  };
+
+  const linkRow = (l: NavLinkRow, groupKey: string, group: NavLinkRow[], child = false): string => `<tr data-nl-row data-nid="${l.id}" data-sid="${groupKey}">
+      <td>${child ? '<span class="mono" style="color:var(--dim-2);margin-right:6px">↳</span>' : ''}<input class="input nl-label" data-id="${l.id}" value="${esc(l.label)}" style="max-width:200px;padding:6px 10px" aria-label="名称"></td>
+      <td><input class="input mono nl-url" data-id="${l.id}" value="${esc(l.url)}" placeholder="留空 = 只显示名字" style="width:100%;padding:6px 10px;font-size:11.5px" aria-label="链接"></td>
+      <td>${parentSelect(l)}</td>
       <td><label style="display:flex;gap:6px;align-items:center;font-size:12.5px;white-space:nowrap"><input type="checkbox" class="nl-newtab" data-id="${l.id}"${l.new_tab ? ' checked' : ''}> 新窗口</label></td>
-      <td><input class="input nl-sort" data-id="${l.id}" type="number" value="${l.sort}" style="width:80px;padding:6px 10px" aria-label="排序"></td>
+      ${sortCell(l, groupKey, group)}
       <td><div class="t-actions">
         <button class="btn primary sm" type="button" data-nl-save="${l.id}">保存</button>
         <button class="btn danger sm" type="button" data-nl-del="${l.id}">删除</button>
       </div></td>
-    </tr>`,
-    )
+    </tr>`;
+
+  const linkRows = tops
+    .map((t) => {
+      const kids = kidsOf(t.id);
+      return linkRow(t, '0', tops, false) + kids.map((c) => linkRow(c, String(t.id), kids, true)).join('');
+    })
     .join('');
 
   const content = `
@@ -760,20 +799,23 @@ export function pagesPage(
   </section>
 
   <section class="panel panel-pad">
-    <div class="panel-head"><h2>自定义菜单链接</h2><span class="note">可指向站外，也可写站内路径</span></div>
+    <div class="panel-head"><h2>自定义菜单链接</h2><span class="note">一级菜单可挂二级菜单，鼠标悬停展开</span></div>
     ${data.links.length
-      ? `<table class="table"><thead><tr><th>名称</th><th>链接</th><th>打开方式</th><th>排序</th><th style="width:100px"></th></tr></thead><tbody>${linkRows}</tbody></table>`
+      ? `<table class="table"><thead><tr><th>名称</th><th>链接</th><th>上级菜单</th><th>打开方式</th><th>排序</th><th style="width:150px"></th></tr></thead><tbody>${linkRows}</tbody></table>`
       : `<div class="empty"><div class="big">还没有自定义链接</div><p>用下面的表单加一个，比如「GitHub」或「归档」。</p></div>`}
     <form method="post" action="/admin/nav-links/save" style="margin-top:16px">
       <input type="hidden" name="csrf" value="${esc(data.csrf)}">
-      <div style="display:grid;grid-template-columns:1fr 2fr auto auto auto;gap:10px;align-items:end">
+      <div style="display:grid;grid-template-columns:1fr 1.8fr 1fr auto auto;gap:10px;align-items:end">
         <div class="field" style="margin:0"><label for="nl-label">名称</label><input class="input" id="nl-label" name="label" placeholder="例如 GitHub" required></div>
-        <div class="field" style="margin:0"><label for="nl-url">链接</label><input class="input" id="nl-url" name="url" placeholder="https://github.com/you 或 /posts" required></div>
-        <div class="field" style="margin:0"><label for="nl-sort">排序</label><input class="input" id="nl-sort" name="sort" type="number" value="${data.nextSort}" style="width:86px"></div>
+        <div class="field" style="margin:0"><label for="nl-url">链接</label><input class="input" id="nl-url" name="url" placeholder="留空则只显示名字（当分组用）"></div>
+        <div class="field" style="margin:0"><label for="nl-parent">上级菜单</label><select class="input" id="nl-parent" name="parent_id">
+          <option value="">无（一级菜单）</option>
+          ${tops.map((t) => `<option value="${t.id}">${esc(t.label)}</option>`).join('')}
+        </select></div>
         <label class="check" style="display:flex;gap:6px;align-items:center;font-size:12.5px;white-space:nowrap"><input type="checkbox" name="new_tab" value="1" checked> 新窗口</label>
         <button class="btn primary" type="submit">添加</button>
       </div>
-      <p class="hint" style="margin:10px 0 0">站外链接自动带 <code>target="_blank" rel="noopener"</code>，以 <code>/</code> 开头的站内路径按当前窗口打开。排序已按「现有最大值 +1」自动填好；表格里改名、改链接、改排序，点「保存」即可生效。</p>
+      <p class="hint" style="margin:10px 0 0">一级菜单可以留空链接：前台只显示名字、点击不跳转，专门当二级菜单的「分组」用（没有子项的空分组不会显示）。选了「上级菜单」就是建它的二级菜单，二级菜单必须填链接。鼠标移到一级菜单名上，二级项向下浮出。站外链接自动带 <code>target="_blank" rel="noopener"</code>；新条目自动排到所在分组末尾，表格里用 ↑ ↓ 调整顺序、数字自动重排，改名、改链接、换上级后点「保存」即可生效。</p>
     </form>
   </section>`;
   return shell(settings, user, '/admin/pages', '页面', '工作台 / <b>页面</b>', content);

@@ -1,0 +1,17 @@
+[
+  {
+    "id": "filterGlobal",
+    "name": "全局过滤",
+    "exclude": "(?i)(?:日语无字|先行|MiniBD|DIY原盘|\\bBDMV\\b|\\bBD(?:25|50|66|100)\\b|iPad|UPSCALE|\\bAV1\\b|RMVB|CAMRip|HDCAM|\\bDVD(?:Rip|Scr)?\\b|\\bVCD\\b|\\b480p\\b|无字|枪版|hami|\\bTC\\b|\\bHQ\\b|高码|\\bEDR\\b|120帧|120fps|\\bp[578]\\b|双层|原盘|FRDS|\\bHDTV\\b|\\bHDTS\\b|\\bSCR\\b|\\bR[56]\\b|\\bWP\\b|样片|试看|预告)"
+  },
+  {
+    "id": "filterMovie",
+    "name": "电影体积过滤",
+    "size_range": "0-92160"
+  },
+  {
+    "id": "filterSeries",
+    "name": "剧集体积过滤",
+    "size_range": "1-8192"
+  }
+]

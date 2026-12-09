@@ -29,6 +29,141 @@ function toast(message: string, kind: 'ok' | 'err' = 'ok'): void {
   }, kind === 'err' ? 4200 : 2200);
 }
 
+/** 居中确认弹窗：用于保存/发布/设置生效这类需要人点头的节点。 */
+function confirmDialog(
+  message: string,
+  opts: { kind?: 'ok' | 'err'; title?: string; okText?: string; onConfirm?: () => void } = {},
+): void {
+  document.querySelectorAll('.nx-confirm').forEach((n) => n.remove());
+  const kind = opts.kind || 'ok';
+
+  const mask = document.createElement('div');
+  mask.className = 'nx-confirm';
+
+  const box = document.createElement('div');
+  box.className = `nx-confirm-box${kind === 'err' ? ' err' : ''}`;
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-modal', 'true');
+
+  const head = document.createElement('div');
+  head.className = 'nx-confirm-head';
+  const dot = document.createElement('span');
+  dot.className = 'nx-dot';
+  const title = document.createElement('b');
+  title.textContent = opts.title || (kind === 'err' ? '操作未完成' : '操作成功');
+  head.append(dot, title);
+
+  const msg = document.createElement('p');
+  msg.className = 'nx-confirm-msg';
+  msg.textContent = message;
+
+  const foot = document.createElement('div');
+  foot.className = 'nx-confirm-foot';
+  const ok = document.createElement('button');
+  ok.type = 'button';
+  ok.className = 'btn primary sm nx-confirm-ok';
+  ok.textContent = opts.okText || '确认';
+  foot.append(ok);
+
+  box.append(head, msg, foot);
+  mask.append(box);
+  document.body.append(mask);
+
+  let done = false;
+  const onKey = (e: KeyboardEvent): void => {
+    if (e.key === 'Escape' || e.key === 'Enter') {
+      e.preventDefault();
+      close();
+    }
+  };
+  function close(): void {
+    if (done) return;
+    done = true;
+    mask.remove();
+    document.removeEventListener('keydown', onKey);
+    if (opts.onConfirm) opts.onConfirm();
+  }
+
+  ok.addEventListener('click', close);
+  mask.addEventListener('click', (e) => {
+    if (e.target === mask) close();
+  });
+  document.addEventListener('keydown', onKey);
+  ok.focus();
+}
+
+/** 居中二次确认：删除这类不可逆操作，点「取消」/遮罩/Esc 都当放弃，只有点确认才执行。 */
+function askDialog(
+  message: string,
+  opts: { title?: string; okText?: string; cancelText?: string; danger?: boolean; onOk: () => void },
+): void {
+  document.querySelectorAll('.nx-confirm').forEach((n) => n.remove());
+
+  const mask = document.createElement('div');
+  mask.className = 'nx-confirm';
+  const box = document.createElement('div');
+  box.className = 'nx-confirm-box';
+  box.setAttribute('role', 'alertdialog');
+  box.setAttribute('aria-modal', 'true');
+
+  const head = document.createElement('div');
+  head.className = 'nx-confirm-head';
+  const dot = document.createElement('span');
+  dot.className = 'nx-dot';
+  if (opts.danger) dot.style.background = '#f87171';
+  const title = document.createElement('b');
+  title.textContent = opts.title || '确认操作';
+  head.append(dot, title);
+
+  const msg = document.createElement('p');
+  msg.className = 'nx-confirm-msg';
+  msg.textContent = message;
+
+  const foot = document.createElement('div');
+  foot.className = 'nx-confirm-foot';
+  const cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.className = 'btn ghost sm';
+  cancel.textContent = opts.cancelText || '取消';
+  const ok = document.createElement('button');
+  ok.type = 'button';
+  ok.className = 'btn primary sm nx-confirm-ok';
+  ok.textContent = opts.okText || '确认';
+  foot.append(cancel, ok);
+
+  box.append(head, msg, foot);
+  mask.append(box);
+  document.body.append(mask);
+
+  let done = false;
+  const close = (): void => {
+    if (done) return;
+    done = true;
+    mask.remove();
+    document.removeEventListener('keydown', onKey);
+  };
+  const onKey = (e: KeyboardEvent): void => {
+    if (e.key === 'Escape' || e.key === 'Enter') {
+      e.preventDefault();
+      if (e.key === 'Enter') {
+        close();
+        opts.onOk();
+      } else close();
+    }
+  };
+
+  cancel.addEventListener('click', close);
+  ok.addEventListener('click', () => {
+    close();
+    opts.onOk();
+  });
+  mask.addEventListener('click', (e) => {
+    if (e.target === mask) close();
+  });
+  document.addEventListener('keydown', onKey);
+  ok.focus();
+}
+
 async function api<T = unknown>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers || {});
   headers.set('x-csrf', csrf());
@@ -255,6 +390,7 @@ function mountEditor(): void {
     status: string;
     featured: number;
     category_id?: number | string;
+    category_ids?: (number | string)[];
   };
 
   const theme = EditorView.theme(
@@ -305,7 +441,12 @@ function mountEditor(): void {
   const summaryEl = document.getElementById('f-summary') as HTMLTextAreaElement;
   const coverEl = document.getElementById('f-cover') as HTMLInputElement;
   const featuredEl = document.getElementById('f-featured') as HTMLInputElement;
-  const categoryEl = document.getElementById('f-category') as HTMLSelectElement | null;
+  const categoryBoxes = Array.from(
+    document.querySelectorAll<HTMLInputElement>('input[data-cat]'),
+  );
+  function selectedCategoryIds(): number[] {
+    return categoryBoxes.filter((el) => el.checked).map((el) => Number(el.dataset.cat)).filter((n) => n > 0);
+  }
   const coverPreview = document.getElementById('cover-preview') as HTMLElement;
 
   function syncPreview(): void {
@@ -406,6 +547,7 @@ function mountEditor(): void {
       titleEl.focus();
       return;
     }
+    const ids = selectedCategoryIds();
     const payload = {
       title,
       slug: slugEl.value.trim(),
@@ -414,7 +556,8 @@ function mountEditor(): void {
       cover: coverEl.value.trim(),
       featured: featuredEl.checked ? 1 : 0,
       status,
-      category_id: categoryEl && categoryEl.value ? Number(categoryEl.value) : null,
+      category_ids: ids,
+      category_id: ids[0] ?? null,
     };
     const originalText = trigger ? trigger.textContent : '';
     saving = true;
@@ -433,14 +576,24 @@ function mountEditor(): void {
             method: 'POST',
             body: JSON.stringify(payload),
           });
-      toast(status === 'published' ? '已发布' : '草稿已保存');
-      if (!data.id) {
-        window.location.href = `/admin/posts/${res.id}`;
+      const isNew = !data.id;
+      if (isNew) {
+        confirmDialog(status === 'published' ? '文章已发布，正在打开编辑页。' : '草稿已保存，正在打开编辑页。', {
+          title: status === 'published' ? '发布成功' : '保存成功',
+          okText: '进入编辑',
+          onConfirm: () => {
+            window.location.href = `/admin/posts/${res.id}`;
+          },
+        });
       } else {
         slugEl.value = res.slug;
+        confirmDialog(
+          status === 'published' ? '文章已更新并发布，前台已生效。' : '文章已保存为草稿，不会出现在前台。',
+          { title: status === 'published' ? '发布成功' : '保存成功' },
+        );
       }
     } catch (err) {
-      toast((err as Error).message, 'err');
+      confirmDialog((err as Error).message, { kind: 'err', title: '保存失败' });
     } finally {
       saving = false;
       if (trigger) {
@@ -464,13 +617,19 @@ function mountEditor(): void {
 
   document.getElementById('btn-delete')?.addEventListener('click', async () => {
     if (!data.id) return;
-    if (!confirm('删除后无法恢复，确定继续？')) return;
-    try {
-      await api(`/api/admin/posts/${data.id}`, { method: 'DELETE' });
-      window.location.href = '/admin/posts';
-    } catch (err) {
-      toast((err as Error).message, 'err');
-    }
+    askDialog('删除后无法恢复，确定继续？', {
+      title: '删除文章',
+      okText: '删除',
+      danger: true,
+      onOk: async () => {
+        try {
+          await api(`/api/admin/posts/${data.id}`, { method: 'DELETE' });
+          window.location.href = '/admin/posts';
+        } catch (err) {
+          confirmDialog((err as Error).message, { kind: 'err', title: '文章未删除' });
+        }
+      },
+    });
   });
 
   syncCover();
@@ -628,9 +787,9 @@ function mountSettings(): void {
     });
     try {
       await api('/api/admin/settings', { method: 'POST', body: JSON.stringify(payload) });
-      toast('设置已保存');
+      confirmDialog('设置已保存，刷新前台即可看到新的效果。', { title: '设置已保存' });
     } catch (err) {
-      toast((err as Error).message, 'err');
+      confirmDialog((err as Error).message, { kind: 'err', title: '设置未保存' });
     }
   });
 
@@ -738,9 +897,9 @@ function mountSettings(): void {
       const run = document.getElementById('run-login');
       if (run) run.textContent = username;
       pwEl.value = '';
-      toast('用户名已更新，下次请用 ' + username + ' 登录');
+      confirmDialog('用户名已更新，下次请用 ' + username + ' 登录。', { title: '用户名已更新' });
     } catch (err) {
-      toast((err as Error).message, 'err');
+      confirmDialog((err as Error).message, { kind: 'err', title: '用户名未更新' });
     }
   });
 
@@ -752,10 +911,13 @@ function mountSettings(): void {
         method: 'POST',
         body: JSON.stringify({ old: oldEl.value, next: nextEl.value }),
       });
-      toast('密码已更新，请重新登录');
-      setTimeout(() => (window.location.href = '/admin/login'), 1200);
+      confirmDialog('密码已更新，确认后跳到登录页重新登录。', {
+        title: '密码已更新',
+        okText: '去登录',
+        onConfirm: () => (window.location.href = '/admin/login'),
+      });
     } catch (err) {
-      toast((err as Error).message, 'err');
+      confirmDialog((err as Error).message, { kind: 'err', title: '密码未更新' });
     }
   });
 }
@@ -984,10 +1146,12 @@ function mountCategories(): void {
     }
     try {
       await api('/api/admin/categories', { method: 'POST', body: JSON.stringify({ name }) });
-      toast('分类已添加');
-      window.location.reload();
+      confirmDialog(`分类「${name}」已添加。`, {
+        title: '分类已添加',
+        onConfirm: () => window.location.reload(),
+      });
     } catch (err) {
-      toast((err as Error).message, 'err');
+      confirmDialog((err as Error).message, { kind: 'err', title: '分类未添加' });
     }
   };
 
@@ -1009,9 +1173,9 @@ function mountCategories(): void {
           method: 'PUT',
           body: JSON.stringify({ name: input.value.trim() }),
         });
-        toast('已保存');
+        confirmDialog(`分类「${input.value.trim()}」已重命名。`, { title: '分类已保存' });
       } catch (err) {
-        toast((err as Error).message, 'err');
+        confirmDialog((err as Error).message, { kind: 'err', title: '分类未保存' });
       }
     });
   });
@@ -1022,10 +1186,12 @@ function mountCategories(): void {
   const saveOrder = async (ids: number[]): Promise<void> => {
     try {
       await api('/api/admin/categories/order', { method: 'POST', body: JSON.stringify({ ids }) });
-      toast('排序已保存');
-      window.location.reload();
+      confirmDialog('分类顺序已保存，前台分类列表按新顺序显示。', {
+        title: '排序已保存',
+        onConfirm: () => window.location.reload(),
+      });
     } catch (err) {
-      toast((err as Error).message, 'err');
+      confirmDialog((err as Error).message, { kind: 'err', title: '排序未保存' });
     }
   };
 
@@ -1056,14 +1222,22 @@ function mountCategories(): void {
     btn.addEventListener('click', async () => {
       const id = btn.dataset.catDel;
       if (!id) return;
-      if (!window.confirm('删除这个分类？文章会变成「未分类」，不会删除文章。')) return;
-      try {
-        await api(`/api/admin/categories/${id}`, { method: 'DELETE' });
-        toast('分类已删除');
-        window.location.reload();
-      } catch (err) {
-        toast((err as Error).message, 'err');
-      }
+      askDialog('删除这个分类？该分类下的文章会变成「未分类」，文章本身不会被删除。', {
+        title: '删除分类',
+        okText: '删除',
+        danger: true,
+        onOk: async () => {
+          try {
+            await api(`/api/admin/categories/${id}`, { method: 'DELETE' });
+            confirmDialog('分类已删除，相关文章已转为「未分类」。', {
+              title: '分类已删除',
+              onConfirm: () => window.location.reload(),
+            });
+          } catch (err) {
+            confirmDialog((err as Error).message, { kind: 'err', title: '分类未删除' });
+          }
+        },
+      });
     });
   });
 }
@@ -1077,9 +1251,15 @@ function mountNavLinks(): void {
       if (!id) return;
       const label = document.querySelector<HTMLInputElement>(`input.nl-label[data-id="${id}"]`);
       const url = document.querySelector<HTMLInputElement>(`input.nl-url[data-id="${id}"]`);
-      const sortEl = document.querySelector<HTMLInputElement>(`input.nl-sort[data-id="${id}"]`);
       const tabEl = document.querySelector<HTMLInputElement>(`input.nl-newtab[data-id="${id}"]`);
-      if (!label || !url) return;
+      const parentEl = document.querySelector<HTMLSelectElement>(`select.nl-parent[data-id="${id}"]`);
+      const isChild = !!parentEl?.value;
+      if (!label || !label.value.trim()) return;
+      /* 一级菜单允许留空链接（纯名字分组），二级菜单必须填链接 */
+      if (!url.value.trim() && isChild) {
+        confirmDialog('二级菜单必须填链接，否则前台点了没反应。', { kind: 'err', title: '链接不能为空' });
+        return;
+      }
       try {
         await api(`/api/admin/nav-links/${id}`, {
           method: 'PUT',
@@ -1087,14 +1267,54 @@ function mountNavLinks(): void {
             label: label.value.trim(),
             url: url.value.trim(),
             new_tab: tabEl?.checked ? 1 : 0,
-            sort: Number(sortEl?.value || 0),
+            parent_id: parentEl && parentEl.value ? Number(parentEl.value) : null,
           }),
         });
-        toast('已保存');
-        window.setTimeout(() => window.location.reload(), 500);
+        confirmDialog(`菜单项「${label.value.trim()}」已保存。`, {
+          title: '菜单已保存',
+          onConfirm: () => window.location.reload(),
+        });
       } catch (err) {
-        toast((err as Error).message, 'err');
+        confirmDialog((err as Error).message, { kind: 'err', title: '菜单未保存' });
       }
+    });
+  });
+
+  const groupIds = (group: string): number[] =>
+    Array.from(document.querySelectorAll<HTMLTableRowElement>(`tr[data-nl-row][data-sid="${group}"]`))
+      .map((tr) => Number(tr.dataset.nid))
+      .filter((n) => n > 0);
+
+  const move = async (id: number, group: string, dir: -1 | 1): Promise<void> => {
+    const ids = groupIds(group);
+    const i = ids.indexOf(id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= ids.length) return;
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    try {
+      await api('/api/admin/nav-links/order', { method: 'POST', body: JSON.stringify({ ids }) });
+      confirmDialog('菜单顺序已保存，数字已自动重排，前台按新的顺序显示。', {
+        title: '排序已保存',
+        onConfirm: () => window.location.reload(),
+      });
+    } catch (err) {
+      confirmDialog((err as Error).message, { kind: 'err', title: '排序未保存' });
+    }
+  };
+
+  document.querySelectorAll<HTMLButtonElement>('[data-nl-up]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = Number(btn.dataset.nlUp);
+      const group = btn.dataset.group || '0';
+      if (id) void move(id, group, -1);
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-nl-down]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = Number(btn.dataset.nlDown);
+      const group = btn.dataset.group || '0';
+      if (id) void move(id, group, 1);
     });
   });
 
@@ -1102,14 +1322,22 @@ function mountNavLinks(): void {
     btn.addEventListener('click', async () => {
       const id = btn.dataset.nlDel;
       if (!id) return;
-      if (!window.confirm('删除这个菜单链接？')) return;
-      try {
-        await api(`/api/admin/nav-links/${id}`, { method: 'DELETE' });
-        toast('已删除');
-        window.setTimeout(() => window.location.reload(), 400);
-      } catch (err) {
-        toast((err as Error).message, 'err');
-      }
+      askDialog('删除这个菜单链接？如果它下面挂了二级菜单，子项会自动升级成一级菜单。', {
+        title: '删除菜单链接',
+        okText: '删除',
+        danger: true,
+        onOk: async () => {
+          try {
+            await api(`/api/admin/nav-links/${id}`, { method: 'DELETE' });
+            confirmDialog('菜单链接已删除。', {
+              title: '菜单已删除',
+              onConfirm: () => window.location.reload(),
+            });
+          } catch (err) {
+            confirmDialog((err as Error).message, { kind: 'err', title: '菜单未删除' });
+          }
+        },
+      });
     });
   });
 }
@@ -1187,11 +1415,39 @@ function mountPageEditor(): void {
   updateCount();
 }
 
+/* ------------------------------------- 独立页面列表：删除确认 + 保存后提示 */
+
+function mountPageForms(): void {
+  document.querySelectorAll<HTMLFormElement>('form.pg-del-form').forEach((form) => {
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const title = form.dataset.title || '这个页面';
+      askDialog(`删除页面「${title}」？删除后前台 /p/ 链接会失效，导航里的入口也会消失。`, {
+        title: '删除页面',
+        okText: '删除',
+        danger: true,
+        onOk: () => form.submit(),
+      });
+    });
+  });
+
+  const params = new URLSearchParams(location.search);
+  const flash = params.get('saved') === '1' ? ['页面已保存，前台刷新即可看到最新内容。', '页面已保存'] : params.get('nav') === '1' ? ['自定义菜单链接已添加。', '菜单已添加'] : null;
+  if (flash) {
+    confirmDialog(flash[0], { title: flash[1] });
+    params.delete('saved');
+    params.delete('nav');
+    const qs = params.toString();
+    history.replaceState(null, '', location.pathname + (qs ? `?${qs}` : '') + location.hash);
+  }
+}
+
 /* ------------------------------------------------------------------ boot */
 
 function boot(): void {
   mountEditor();
   mountPageEditor();
+  mountPageForms();
   mountNavLinks();
   mountMedia();
   mountSettings();

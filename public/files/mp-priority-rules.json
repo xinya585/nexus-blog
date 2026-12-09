@@ -1,0 +1,72 @@
+[
+  {
+    "name": "前置过滤",
+    "rule_string": "!HKVOI & !720P & !60FPS & !DOLBY & !3D & filterGlobal"
+  },
+  {
+    "name": "动画电影",
+    "rule_string": "4K & SPECSUB & CNVOI & BLURAY & filterMovie > 4K & SPECSUB & CNVOI & REMUX & filterMovie > 4K & SPECSUB & CNVOI & WEBDL & filterMovie > 4K & SPECSUB & BLURAY & filterMovie > 4K & SPECSUB & REMUX & filterMovie > 4K & SPECSUB & WEBDL & filterMovie > 4K & CNSUB & CNVOI & BLURAY & filterMovie > 4K & CNSUB & CNVOI & REMUX & filterMovie > 4K & CNSUB & CNVOI & WEBDL & filterMovie > 4K & CNSUB & BLURAY & filterMovie > 4K & CNSUB & REMUX & filterMovie > 4K & CNSUB & WEBDL & filterMovie > 1080P & SPECSUB & CNVOI & BLURAY & filterMovie > 1080P & SPECSUB & CNVOI & REMUX & filterMovie > 1080P & SPECSUB & CNVOI & WEBDL & filterMovie > 1080P & SPECSUB & BLURAY & filterMovie > 1080P & SPECSUB & REMUX & filterMovie > 1080P & SPECSUB & WEBDL & filterMovie > 1080P & CNSUB & CNVOI & BLURAY & filterMovie > 1080P & CNSUB & CNVOI & REMUX & filterMovie > 1080P & CNSUB & CNVOI & WEBDL & filterMovie > 1080P & CNSUB & BLURAY & filterMovie > 1080P & CNSUB & REMUX & filterMovie > 1080P & CNSUB & WEBDL & filterMovie",
+    "media_type": "电影",
+    "category": "动画电影"
+  },
+  {
+    "name": "华语电影",
+    "rule_string": "4K & SPECSUB & CNVOI & BLURAY & filterMovie > 4K & SPECSUB & CNVOI & REMUX & filterMovie > 4K & SPECSUB & CNVOI & WEBDL & filterMovie > 4K & SPECSUB & BLURAY & filterMovie > 4K & SPECSUB & REMUX & filterMovie > 4K & SPECSUB & WEBDL & filterMovie > 4K & CNSUB & CNVOI & BLURAY & filterMovie > 4K & CNSUB & CNVOI & REMUX & filterMovie > 4K & CNSUB & CNVOI & WEBDL & filterMovie > 4K & CNSUB & BLURAY & filterMovie > 4K & CNSUB & REMUX & filterMovie > 4K & CNSUB & WEBDL & filterMovie > 1080P & SPECSUB & CNVOI & BLURAY & filterMovie > 1080P & SPECSUB & CNVOI & REMUX & filterMovie > 1080P & SPECSUB & CNVOI & WEBDL & filterMovie > 1080P & SPECSUB & BLURAY & filterMovie > 1080P & SPECSUB & REMUX & filterMovie > 1080P & SPECSUB & WEBDL & filterMovie > 1080P & CNSUB & CNVOI & BLURAY & filterMovie > 1080P & CNSUB & CNVOI & REMUX & filterMovie > 1080P & CNSUB & CNVOI & WEBDL & filterMovie > 1080P & CNSUB & BLURAY & filterMovie > 1080P & CNSUB & REMUX & filterMovie > 1080P & CNSUB & WEBDL & filterMovie",
+    "media_type": "电影",
+    "category": "华语电影"
+  },
+  {
+    "name": "外语电影",
+    "rule_string": "4K & SPECSUB & CNVOI & BLURAY & filterMovie > 4K & SPECSUB & CNVOI & REMUX & filterMovie > 4K & SPECSUB & CNVOI & WEBDL & filterMovie > 4K & SPECSUB & BLURAY & filterMovie > 4K & SPECSUB & REMUX & filterMovie > 4K & SPECSUB & WEBDL & filterMovie > 4K & CNSUB & CNVOI & BLURAY & filterMovie > 4K & CNSUB & CNVOI & REMUX & filterMovie > 4K & CNSUB & CNVOI & WEBDL & filterMovie > 4K & CNSUB & BLURAY & filterMovie > 4K & CNSUB & REMUX & filterMovie > 4K & CNSUB & WEBDL & filterMovie > 1080P & SPECSUB & CNVOI & BLURAY & filterMovie > 1080P & SPECSUB & CNVOI & REMUX & filterMovie > 1080P & SPECSUB & CNVOI & WEBDL & filterMovie > 1080P & SPECSUB & BLURAY & filterMovie > 1080P & SPECSUB & REMUX & filterMovie > 1080P & SPECSUB & WEBDL & filterMovie > 1080P & CNSUB & CNVOI & BLURAY & filterMovie > 1080P & CNSUB & CNVOI & REMUX & filterMovie > 1080P & CNSUB & CNVOI & WEBDL & filterMovie > 1080P & CNSUB & BLURAY & filterMovie > 1080P & CNSUB & REMUX & filterMovie > 1080P & CNSUB & WEBDL & filterMovie",
+    "media_type": "电影",
+    "category": "外语电影"
+  },
+  {
+    "name": "国漫",
+    "rule_string": "4K & SPECSUB & CNVOI & BLURAY & filterSeries > 4K & SPECSUB & CNVOI & REMUX & filterSeries > 4K & SPECSUB & CNVOI & WEBDL & filterSeries > 4K & SPECSUB & BLURAY & filterSeries > 4K & SPECSUB & REMUX & filterSeries > 4K & SPECSUB & WEBDL & filterSeries > 4K & CNSUB & CNVOI & BLURAY & filterSeries > 4K & CNSUB & CNVOI & REMUX & filterSeries > 4K & CNSUB & CNVOI & WEBDL & filterSeries > 4K & CNSUB & BLURAY & filterSeries > 4K & CNSUB & REMUX & filterSeries > 4K & CNSUB & WEBDL & filterSeries > 1080P & SPECSUB & CNVOI & BLURAY & filterSeries > 1080P & SPECSUB & CNVOI & REMUX & filterSeries > 1080P & SPECSUB & CNVOI & WEBDL & filterSeries > 1080P & SPECSUB & BLURAY & filterSeries > 1080P & SPECSUB & REMUX & filterSeries > 1080P & SPECSUB & WEBDL & filterSeries > 1080P & CNSUB & CNVOI & BLURAY & filterSeries > 1080P & CNSUB & CNVOI & REMUX & filterSeries > 1080P & CNSUB & CNVOI & WEBDL & filterSeries > 1080P & CNSUB & BLURAY & filterSeries > 1080P & CNSUB & REMUX & filterSeries > 1080P & CNSUB & WEBDL & filterSeries",
+    "media_type": "电视剧",
+    "category": "国漫"
+  },
+  {
+    "name": "日番",
+    "rule_string": "4K & SPECSUB & CNVOI & BLURAY & filterSeries > 4K & SPECSUB & CNVOI & REMUX & filterSeries > 4K & SPECSUB & CNVOI & WEBDL & filterSeries > 4K & SPECSUB & BLURAY & filterSeries > 4K & SPECSUB & REMUX & filterSeries > 4K & SPECSUB & WEBDL & filterSeries > 4K & CNSUB & CNVOI & BLURAY & filterSeries > 4K & CNSUB & CNVOI & REMUX & filterSeries > 4K & CNSUB & CNVOI & WEBDL & filterSeries > 4K & CNSUB & BLURAY & filterSeries > 4K & CNSUB & REMUX & filterSeries > 4K & CNSUB & WEBDL & filterSeries > 1080P & SPECSUB & CNVOI & BLURAY & filterSeries > 1080P & SPECSUB & CNVOI & REMUX & filterSeries > 1080P & SPECSUB & CNVOI & WEBDL & filterSeries > 1080P & SPECSUB & BLURAY & filterSeries > 1080P & SPECSUB & REMUX & filterSeries > 1080P & SPECSUB & WEBDL & filterSeries > 1080P & CNSUB & CNVOI & BLURAY & filterSeries > 1080P & CNSUB & CNVOI & REMUX & filterSeries > 1080P & CNSUB & CNVOI & WEBDL & filterSeries > 1080P & CNSUB & BLURAY & filterSeries > 1080P & CNSUB & REMUX & filterSeries > 1080P & CNSUB & WEBDL & filterSeries",
+    "media_type": "电视剧",
+    "category": "日番"
+  },
+  {
+    "name": "纪录片",
+    "rule_string": "4K & SPECSUB & CNVOI & BLURAY & filterSeries > 4K & SPECSUB & CNVOI & REMUX & filterSeries > 4K & SPECSUB & CNVOI & WEBDL & filterSeries > 4K & SPECSUB & BLURAY & filterSeries > 4K & SPECSUB & REMUX & filterSeries > 4K & SPECSUB & WEBDL & filterSeries > 4K & CNSUB & CNVOI & BLURAY & filterSeries > 4K & CNSUB & CNVOI & REMUX & filterSeries > 4K & CNSUB & CNVOI & WEBDL & filterSeries > 4K & CNSUB & BLURAY & filterSeries > 4K & CNSUB & REMUX & filterSeries > 4K & CNSUB & WEBDL & filterSeries > 1080P & SPECSUB & CNVOI & BLURAY & filterSeries > 1080P & SPECSUB & CNVOI & REMUX & filterSeries > 1080P & SPECSUB & CNVOI & WEBDL & filterSeries > 1080P & SPECSUB & BLURAY & filterSeries > 1080P & SPECSUB & REMUX & filterSeries > 1080P & SPECSUB & WEBDL & filterSeries > 1080P & CNSUB & CNVOI & BLURAY & filterSeries > 1080P & CNSUB & CNVOI & REMUX & filterSeries > 1080P & CNSUB & CNVOI & WEBDL & filterSeries > 1080P & CNSUB & BLURAY & filterSeries > 1080P & CNSUB & REMUX & filterSeries > 1080P & CNSUB & WEBDL & filterSeries",
+    "media_type": "电视剧",
+    "category": "纪录片"
+  },
+  {
+    "name": "儿童",
+    "rule_string": "4K & SPECSUB & CNVOI & BLURAY & filterSeries > 4K & SPECSUB & CNVOI & REMUX & filterSeries > 4K & SPECSUB & CNVOI & WEBDL & filterSeries > 4K & SPECSUB & BLURAY & filterSeries > 4K & SPECSUB & REMUX & filterSeries > 4K & SPECSUB & WEBDL & filterSeries > 4K & CNSUB & CNVOI & BLURAY & filterSeries > 4K & CNSUB & CNVOI & REMUX & filterSeries > 4K & CNSUB & CNVOI & WEBDL & filterSeries > 4K & CNSUB & BLURAY & filterSeries > 4K & CNSUB & REMUX & filterSeries > 4K & CNSUB & WEBDL & filterSeries > 1080P & SPECSUB & CNVOI & BLURAY & filterSeries > 1080P & SPECSUB & CNVOI & REMUX & filterSeries > 1080P & SPECSUB & CNVOI & WEBDL & filterSeries > 1080P & SPECSUB & BLURAY & filterSeries > 1080P & SPECSUB & REMUX & filterSeries > 1080P & SPECSUB & WEBDL & filterSeries > 1080P & CNSUB & CNVOI & BLURAY & filterSeries > 1080P & CNSUB & CNVOI & REMUX & filterSeries > 1080P & CNSUB & CNVOI & WEBDL & filterSeries > 1080P & CNSUB & BLURAY & filterSeries > 1080P & CNSUB & REMUX & filterSeries > 1080P & CNSUB & WEBDL & filterSeries",
+    "media_type": "电视剧",
+    "category": "儿童"
+  },
+  {
+    "name": "综艺",
+    "rule_string": "4K & SPECSUB & CNVOI & BLURAY & filterSeries > 4K & SPECSUB & CNVOI & REMUX & filterSeries > 4K & SPECSUB & CNVOI & WEBDL & filterSeries > 4K & SPECSUB & BLURAY & filterSeries > 4K & SPECSUB & REMUX & filterSeries > 4K & SPECSUB & WEBDL & filterSeries > 4K & CNSUB & CNVOI & BLURAY & filterSeries > 4K & CNSUB & CNVOI & REMUX & filterSeries > 4K & CNSUB & CNVOI & WEBDL & filterSeries > 4K & CNSUB & BLURAY & filterSeries > 4K & CNSUB & REMUX & filterSeries > 4K & CNSUB & WEBDL & filterSeries > 1080P & SPECSUB & CNVOI & BLURAY & filterSeries > 1080P & SPECSUB & CNVOI & REMUX & filterSeries > 1080P & SPECSUB & CNVOI & WEBDL & filterSeries > 1080P & SPECSUB & BLURAY & filterSeries > 1080P & SPECSUB & REMUX & filterSeries > 1080P & SPECSUB & WEBDL & filterSeries > 1080P & CNSUB & CNVOI & BLURAY & filterSeries > 1080P & CNSUB & CNVOI & REMUX & filterSeries > 1080P & CNSUB & CNVOI & WEBDL & filterSeries > 1080P & CNSUB & BLURAY & filterSeries > 1080P & CNSUB & REMUX & filterSeries > 1080P & CNSUB & WEBDL & filterSeries",
+    "media_type": "电视剧",
+    "category": "综艺"
+  },
+  {
+    "name": "国产剧",
+    "rule_string": "4K & SPECSUB & CNVOI & BLURAY & filterSeries > 4K & SPECSUB & CNVOI & REMUX & filterSeries > 4K & SPECSUB & CNVOI & WEBDL & filterSeries > 4K & SPECSUB & BLURAY & filterSeries > 4K & SPECSUB & REMUX & filterSeries > 4K & SPECSUB & WEBDL & filterSeries > 4K & CNSUB & CNVOI & BLURAY & filterSeries > 4K & CNSUB & CNVOI & REMUX & filterSeries > 4K & CNSUB & CNVOI & WEBDL & filterSeries > 4K & CNSUB & BLURAY & filterSeries > 4K & CNSUB & REMUX & filterSeries > 4K & CNSUB & WEBDL & filterSeries > 1080P & SPECSUB & CNVOI & BLURAY & filterSeries > 1080P & SPECSUB & CNVOI & REMUX & filterSeries > 1080P & SPECSUB & CNVOI & WEBDL & filterSeries > 1080P & SPECSUB & BLURAY & filterSeries > 1080P & SPECSUB & REMUX & filterSeries > 1080P & SPECSUB & WEBDL & filterSeries > 1080P & CNSUB & CNVOI & BLURAY & filterSeries > 1080P & CNSUB & CNVOI & REMUX & filterSeries > 1080P & CNSUB & CNVOI & WEBDL & filterSeries > 1080P & CNSUB & BLURAY & filterSeries > 1080P & CNSUB & REMUX & filterSeries > 1080P & CNSUB & WEBDL & filterSeries",
+    "media_type": "电视剧",
+    "category": "国产剧"
+  },
+  {
+    "name": "欧美剧",
+    "rule_string": "4K & SPECSUB & CNVOI & BLURAY & filterSeries > 4K & SPECSUB & CNVOI & REMUX & filterSeries > 4K & SPECSUB & CNVOI & WEBDL & filterSeries > 4K & SPECSUB & BLURAY & filterSeries > 4K & SPECSUB & REMUX & filterSeries > 4K & SPECSUB & WEBDL & filterSeries > 4K & CNSUB & CNVOI & BLURAY & filterSeries > 4K & CNSUB & CNVOI & REMUX & filterSeries > 4K & CNSUB & CNVOI & WEBDL & filterSeries > 4K & CNSUB & BLURAY & filterSeries > 4K & CNSUB & REMUX & filterSeries > 4K & CNSUB & WEBDL & filterSeries > 1080P & SPECSUB & CNVOI & BLURAY & filterSeries > 1080P & SPECSUB & CNVOI & REMUX & filterSeries > 1080P & SPECSUB & CNVOI & WEBDL & filterSeries > 1080P & SPECSUB & BLURAY & filterSeries > 1080P & SPECSUB & REMUX & filterSeries > 1080P & SPECSUB & WEBDL & filterSeries > 1080P & CNSUB & CNVOI & BLURAY & filterSeries > 1080P & CNSUB & CNVOI & REMUX & filterSeries > 1080P & CNSUB & CNVOI & WEBDL & filterSeries > 1080P & CNSUB & BLURAY & filterSeries > 1080P & CNSUB & REMUX & filterSeries > 1080P & CNSUB & WEBDL & filterSeries",
+    "media_type": "电视剧",
+    "category": "欧美剧"
+  },
+  {
+    "name": "日韩剧",
+    "rule_string": "4K & SPECSUB & CNVOI & BLURAY & filterSeries > 4K & SPECSUB & CNVOI & REMUX & filterSeries > 4K & SPECSUB & CNVOI & WEBDL & filterSeries > 4K & SPECSUB & BLURAY & filterSeries > 4K & SPECSUB & REMUX & filterSeries > 4K & SPECSUB & WEBDL & filterSeries > 4K & CNSUB & CNVOI & BLURAY & filterSeries > 4K & CNSUB & CNVOI & REMUX & filterSeries > 4K & CNSUB & CNVOI & WEBDL & filterSeries > 4K & CNSUB & BLURAY & filterSeries > 4K & CNSUB & REMUX & filterSeries > 4K & CNSUB & WEBDL & filterSeries > 1080P & SPECSUB & CNVOI & BLURAY & filterSeries > 1080P & SPECSUB & CNVOI & REMUX & filterSeries > 1080P & SPECSUB & CNVOI & WEBDL & filterSeries > 1080P & SPECSUB & BLURAY & filterSeries > 1080P & SPECSUB & REMUX & filterSeries > 1080P & SPECSUB & WEBDL & filterSeries > 1080P & CNSUB & CNVOI & BLURAY & filterSeries > 1080P & CNSUB & CNVOI & REMUX & filterSeries > 1080P & CNSUB & CNVOI & WEBDL & filterSeries > 1080P & CNSUB & BLURAY & filterSeries > 1080P & CNSUB & REMUX & filterSeries > 1080P & CNSUB & WEBDL & filterSeries",
+    "media_type": "电视剧",
+    "category": "日韩剧"
+  }
+]

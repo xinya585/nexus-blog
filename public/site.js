@@ -375,9 +375,66 @@
     });
   }
 
+  function bindSearch() {
+    var modal = document.querySelector('[data-search-modal]');
+    if (!modal) return;
+    var input = modal.querySelector('[data-search-input]');
+    var opener = null;
+
+    function open(trigger) {
+      if (!modal.hidden) return;
+      opener = trigger || document.activeElement;
+      modal.hidden = false;
+      document.body.classList.add('search-open');
+      setTimeout(function () {
+        if (input) input.focus();
+      }, 30);
+    }
+
+    function close() {
+      if (modal.hidden) return;
+      modal.hidden = true;
+      document.body.classList.remove('search-open');
+      if (opener && typeof opener.focus === 'function') opener.focus();
+    }
+
+    document.addEventListener('click', function (e) {
+      var target = e.target;
+      if (!target || !target.closest) return;
+      var trigger = target.closest('[data-search-open]');
+      if (trigger) {
+        e.preventDefault();
+        open(trigger);
+        return;
+      }
+      if (target.closest('[data-search-close]')) {
+        close();
+        return;
+      }
+      if (target === modal) close();
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !modal.hidden) {
+        close();
+        return;
+      }
+      if (e.key === '/' && modal.hidden) {
+        var tag = (document.activeElement && document.activeElement.tagName) || '';
+        if (/INPUT|TEXTAREA|SELECT/.test(tag)) return;
+        e.preventDefault();
+        open();
+      }
+    });
+
+    /* ?search=1 直接打开，方便外部入口或截图 */
+    if (new URLSearchParams(location.search).get('search') === '1') open();
+  }
+
   function initSite() {
     bindCopy();
     bindZoom();
+    bindSearch();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initSite);
