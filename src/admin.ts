@@ -87,6 +87,75 @@ async function getPost(env: Env, id: number): Promise<PostRow | null> {
   return env.DB.prepare('SELECT * FROM posts WHERE id = ?').bind(id).first<PostRow>();
 }
 
+interface FeaturedPick {
+  id: number;
+  title: string;
+  featured_role: string;
+  featured_until: string | null;
+  ts: number | null;
+}
+
+interface FeaturedPlan {
+  demote: number[];
+  evict: number[];
+  notice: string;
+}
+
+async function planFeatured(
+  env: Env,
+  targetId: number | null,
+  featured: number,
+  role: 'anchor' | 'rotate',
+): Promise<FeaturedPlan> {
+  if (!featured) return { demote: [], evict: [], notice: '' };
+  const { results } = await env.DB.prepare(
+    `SELECT id, title, featured_role, featured_until,
+            CAST(strftime('%s', COALESCE(published_at, created_at)) AS INTEGER) AS ts
+       FROM posts
+      WHERE featured = 1
+        AND (featured_until IS NULL OR featured_until = '' OR featured_until >= date('now'))`,
+  ).all<FeaturedPick>();
+  const base = (results || []).filter((p) => p.id !== targetId);
+  const demoted = role === 'anchor' ? base.filter((p) => p.featured_role === 'anchor') : [];
+  const demoteSet = new Set(demoted.map((p) => p.id));
+  const rotations = base.filter((p) => p.featured_role === 'rotate' || demoteSet.has(p.id));
+  const limit = role === 'anchor' ? 3 : 2;
+  const overflow = Math.max(0, rotations.length - limit);
+  const byExpiry = (a: FeaturedPick, b: FeaturedPick): number => {
+    const av = a.featured_until || '9999-12-31';
+    const bv = b.featured_until || '9999-12-31';
+    if (av !== bv) return av < bv ? -1 : 1;
+    return Number(a.ts || 0) - Number(b.ts || 0);
+  };
+  // 新主编加入时先保住刚降位的旧主编，再淘汰最早到期的其他轮换位
+  const evictCandidates = [
+    ...rotations.filter((p) => !demoteSet.has(p.id)).sort(byExpiry),
+    ...rotations.filter((p) => demoteSet.has(p.id)).sort(byExpiry),
+  ].slice(0, overflow);
+  const evictSet = new Set(evictCandidates.map((p) => p.id));
+  const demote = demoted.filter((p) => !evictSet.has(p.id)).map((p) => p.id);
+  const notes: string[] = [];
+  for (const p of demoted) {
+    if (!evictSet.has(p.id)) notes.push(`《${p.title}》已从主编位自动降为轮换推荐`);
+  }
+  for (const p of evictCandidates) notes.push(`《${p.title}》推荐到期最早，已自动退出`);
+  return {
+    demote,
+    evict: evictCandidates.map((p) => p.id),
+    notice: notes.join('；') + (notes.length ? '。' : ''),
+  };
+}
+
+async function applyFeaturedPlan(env: Env, plan: FeaturedPlan): Promise<void> {
+  const ops = [
+    ...plan.demote.map((id) => env.DB.prepare(`UPDATE posts SET featured_role = 'rotate' WHERE id = ?`).bind(id)),
+    ...plan.evict.map((id) =>
+      env.DB.prepare(`UPDATE posts SET featured = 0, featured_role = 'rotate', featured_until = NULL WHERE id = ?`).bind(id),
+    ),
+  ];
+  if (ops.length) await env.DB.batch(ops);
+}
+
 const RESERVED_PAGE_SLUGS = new Set([
   'about',
   'posts',
@@ -462,6 +531,7 @@ export function registerAdmin(r: Router): void {
       : null;
     const categoryIds = await resolveCategoryIds(ctx.env, body.category_ids ?? body.category_id);
     const categoryId = categoryIds[0] ?? null;
+    const featuredPlan = await planFeatured(ctx.env, null, featured, featuredRole);
 
     const res = await ctx.env.DB.prepare(
       `INSERT INTO posts (slug, title, summary, content, cover, status, featured, featured_role, featured_until, views, reading_time, published_at, category_id, created_at, updated_at)
@@ -484,7 +554,8 @@ export function registerAdmin(r: Router): void {
       .run();
     const id = Number(res.meta.last_row_id);
     await savePostCategories(ctx.env, id, categoryIds);
-    return json({ ok: true, id, slug });
+    await applyFeaturedPlan(ctx.env, featuredPlan);
+    return json({ ok: true, id, slug, featured_notice: featuredPlan.notice });
   });
 
   r.put('/api/admin/posts/:id', async (ctx) => {
@@ -510,6 +581,7 @@ export function registerAdmin(r: Router): void {
     const categoryIds = await resolveCategoryIds(ctx.env, body.category_ids ?? body.category_id);
     const categoryId = categoryIds[0] ?? null;
     const publishedAt = status === 'published' ? existing.published_at || new Date().toISOString() : null;
+    const featuredPlan = await planFeatured(ctx.env, id, featured, featuredRole);
 
     const update = ctx.env.DB.prepare(
       `UPDATE posts SET slug=?, title=?, summary=?, content=?, cover=?, status=?, featured=?, featured_role=?, featured_until=?, category_id=?,
@@ -533,7 +605,8 @@ export function registerAdmin(r: Router): void {
     const ops = [update];
     await ctx.env.DB.batch(ops);
     await savePostCategories(ctx.env, id, categoryIds);
-    return json({ ok: true, id, slug });
+    await applyFeaturedPlan(ctx.env, featuredPlan);
+    return json({ ok: true, id, slug, featured_notice: featuredPlan.notice });
   });
 
   r.delete('/api/admin/posts/:id', async (ctx) => {

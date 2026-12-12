@@ -580,27 +580,32 @@ function mountEditor(): void {
     }
     try {
       const res = data.id
-        ? await api<{ id: number; slug: string }>(`/api/admin/posts/${data.id}`, {
+        ? await api<{ id: number; slug: string; featured_notice?: string }>(`/api/admin/posts/${data.id}`, {
             method: 'PUT',
             body: JSON.stringify(payload),
           })
-        : await api<{ id: number; slug: string }>('/api/admin/posts', {
+        : await api<{ id: number; slug: string; featured_notice?: string }>('/api/admin/posts', {
             method: 'POST',
             body: JSON.stringify(payload),
           });
       const isNew = !data.id;
+      const featuredNote = res.featured_notice ? `\n\n${res.featured_notice}` : '';
       if (isNew) {
-        confirmDialog(status === 'published' ? '文章已发布，正在打开编辑页。' : '草稿已保存，正在打开编辑页。', {
-          title: status === 'published' ? '发布成功' : '保存成功',
-          okText: '进入编辑',
-          onConfirm: () => {
-            window.location.href = `/admin/posts/${res.id}`;
+        confirmDialog(
+          (status === 'published' ? '文章已发布，正在打开编辑页。' : '草稿已保存，正在打开编辑页。') + featuredNote,
+          {
+            title: status === 'published' ? '发布成功' : '保存成功',
+            okText: '进入编辑',
+            onConfirm: () => {
+              window.location.href = `/admin/posts/${res.id}`;
+            },
           },
-        });
+        );
       } else {
         slugEl.value = res.slug;
         confirmDialog(
-          status === 'published' ? '文章已更新并发布，前台已生效。' : '文章已保存为草稿，不会出现在前台。',
+          (status === 'published' ? '文章已更新并发布，前台已生效。' : '文章已保存为草稿，不会出现在前台。') +
+            featuredNote,
           { title: status === 'published' ? '发布成功' : '保存成功' },
         );
       }

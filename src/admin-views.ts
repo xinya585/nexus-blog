@@ -86,7 +86,7 @@ ${head}
   </main>
 </div>
 <div class="toast-wrap" id="toasts"></div>
-<script src="/assets/admin.js?v=13" defer></script>
+<script src="/assets/admin.js?v=14" defer></script>
 </body>
 </html>`;
 }
@@ -459,7 +459,7 @@ export function editorPage(
           <label class="hint" for="f-featured-until" style="display:block;margin:0 0 5px">推荐到期</label>
           <input class="input" type="date" id="f-featured-until" value="${esc(data.featured_until)}" style="width:100%">
         </div>
-        <div style="margin:0 0 14px;color:var(--dim-2);font-size:12px;line-height:1.6">主编位最多 1 篇、轮换位最多 3 篇；到期自动退出，留空按 30 天计算。</div>
+        <div style="margin:0 0 14px;color:var(--dim-2);font-size:12px;line-height:1.6">主编位 1 篇、轮换位最多 3 篇；改选新主编时，旧主编自动降为轮换。满额时新推荐优先，最早到期的轮换位自动退出；到期日留空按 30 天计算。</div>
         ${post ? `<button class="btn danger sm block" type="button" id="btn-delete">删除这篇文章</button>` : ''}
       </div>
     </aside>
