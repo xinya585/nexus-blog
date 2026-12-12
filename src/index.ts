@@ -42,18 +42,26 @@ router.get('/', async (ctx) => {
   ).first<{ total: number; views: number; updated: string | null }>();
   const catAgg = await env.DB.prepare(`SELECT COUNT(*) AS n FROM categories`).first<{ n: number }>();
 
-  // 首页只展示一条置顶 + 六张卡片，完整列表交给 /posts
-  const featured = await env.DB.prepare(
-    `SELECT * FROM posts WHERE status = 'published' AND featured = 1
-      ORDER BY COALESCE(published_at, created_at) DESC LIMIT 1`,
-  ).first<PostRow>();
-  const posts = await publishedPosts(env, 7, 0);
+  // 首页推荐位：1 个主编位 + 最多 3 个轮换位；到期自动退出
+  const { results: featuredRows } = await env.DB.prepare(
+    `SELECT * FROM posts
+      WHERE status = 'published' AND featured = 1
+        AND (featured_until IS NULL OR featured_until = '' OR featured_until >= date('now'))
+      ORDER BY CASE WHEN featured_role = 'anchor' THEN 0 ELSE 1 END,
+               COALESCE(published_at, created_at) DESC
+      LIMIT 8`,
+  ).all<PostRow>();
+  const featuredRowsAll = featuredRows || [];
+  const anchor = featuredRowsAll.find((p) => p.featured_role === 'anchor') || null;
+  const rotates = featuredRowsAll.filter((p) => p !== anchor).slice(0, anchor ? 3 : 4);
+  const featured = anchor ? [anchor, ...rotates] : rotates;
+  const posts = await publishedPosts(env, 6 + featured.length, 0);
   const total = Number(agg?.total || 0);
 
   const body = homePage(settings, url, {
     posts,
-    latest: featured || posts[0] || null,
-    featured: featured || null,
+    latest: featured[0] || posts[0] || null,
+    featured,
     totalPosts: total,
     categoryCount: Number(catAgg?.n || 0),
     lastUpdated: agg?.updated || null,

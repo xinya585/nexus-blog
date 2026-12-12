@@ -456,12 +456,16 @@ export function registerAdmin(r: Router): void {
     const summary = String(body.summary || '').trim() || excerptFrom(content, 140);
     const cover = String(body.cover || '').trim() || null;
     const featured = body.featured ? 1 : 0;
+    const featuredRole = featured && body.featured_role === 'anchor' ? 'anchor' : 'rotate';
+    const featuredUntil = featured
+      ? String(body.featured_until || '').trim().slice(0, 10) || new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10)
+      : null;
     const categoryIds = await resolveCategoryIds(ctx.env, body.category_ids ?? body.category_id);
     const categoryId = categoryIds[0] ?? null;
 
     const res = await ctx.env.DB.prepare(
-      `INSERT INTO posts (slug, title, summary, content, cover, status, featured, views, reading_time, published_at, category_id, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, datetime('now'), datetime('now'))`,
+      `INSERT INTO posts (slug, title, summary, content, cover, status, featured, featured_role, featured_until, views, reading_time, published_at, category_id, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, datetime('now'), datetime('now'))`,
     )
       .bind(
         slug,
@@ -471,6 +475,8 @@ export function registerAdmin(r: Router): void {
         cover,
         status,
         featured,
+        featuredRole,
+        featuredUntil,
         readingTime(content),
         status === 'published' ? new Date().toISOString() : null,
         categoryId,
@@ -478,9 +484,6 @@ export function registerAdmin(r: Router): void {
       .run();
     const id = Number(res.meta.last_row_id);
     await savePostCategories(ctx.env, id, categoryIds);
-    if (featured && status === 'published') {
-      await ctx.env.DB.prepare('UPDATE posts SET featured = 0 WHERE id <> ?').bind(id).run();
-    }
     return json({ ok: true, id, slug });
   });
 
@@ -500,12 +503,16 @@ export function registerAdmin(r: Router): void {
     const summary = String(body.summary || '').trim() || excerptFrom(content, 140);
     const cover = String(body.cover || '').trim() || null;
     const featured = body.featured ? 1 : 0;
+    const featuredRole = featured && body.featured_role === 'anchor' ? 'anchor' : 'rotate';
+    const featuredUntil = featured
+      ? String(body.featured_until || '').trim().slice(0, 10) || new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10)
+      : null;
     const categoryIds = await resolveCategoryIds(ctx.env, body.category_ids ?? body.category_id);
     const categoryId = categoryIds[0] ?? null;
     const publishedAt = status === 'published' ? existing.published_at || new Date().toISOString() : null;
 
     const update = ctx.env.DB.prepare(
-      `UPDATE posts SET slug=?, title=?, summary=?, content=?, cover=?, status=?, featured=?, category_id=?,
+      `UPDATE posts SET slug=?, title=?, summary=?, content=?, cover=?, status=?, featured=?, featured_role=?, featured_until=?, category_id=?,
          reading_time=?, published_at=?, updated_at=datetime('now') WHERE id=?`,
     )
       .bind(
@@ -516,15 +523,14 @@ export function registerAdmin(r: Router): void {
         cover,
         status,
         featured,
+        featuredRole,
+        featuredUntil,
         categoryId,
         readingTime(content),
         publishedAt,
         id,
       );
     const ops = [update];
-    if (featured && status === 'published') {
-      ops.push(ctx.env.DB.prepare('UPDATE posts SET featured = 0 WHERE id <> ?').bind(id));
-    }
     await ctx.env.DB.batch(ops);
     await savePostCategories(ctx.env, id, categoryIds);
     return json({ ok: true, id, slug });

@@ -48,7 +48,7 @@ function shell(
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#04060c">
 ${faviconTag(settings)}
-<link rel="stylesheet" href="/assets/site.css?v=55">
+<link rel="stylesheet" href="/assets/site.css?v=57">
 <script src="/theme.js?v=2"></script>
 ${head}
 </head>
@@ -86,7 +86,7 @@ ${head}
   </main>
 </div>
 <div class="toast-wrap" id="toasts"></div>
-<script src="/assets/admin.js?v=12" defer></script>
+<script src="/assets/admin.js?v=13" defer></script>
 </body>
 </html>`;
 }
@@ -121,7 +121,7 @@ export function loginPage(settings: Settings, opts: { csrf: string; error?: stri
 <title>${opts.needsSetup ? '初始化' : '登录'} · ${esc(settings.site_title)}</title>
 <meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#04060c">
-${faviconTag(settings)}<link rel="stylesheet" href="/assets/site.css?v=55">
+${faviconTag(settings)}<link rel="stylesheet" href="/assets/site.css?v=57">
 <script src="/theme.js?v=2"></script>
 </head><body>${body}</body></html>`;
 }
@@ -345,6 +345,8 @@ export function editorPage(
     cover: post?.cover || '',
     status: post?.status || 'draft',
     featured: post?.featured ? 1 : 0,
+    featured_role: post?.featured_role || 'rotate',
+    featured_until: post?.featured_until ? String(post.featured_until).slice(0, 10) : '',
     category_id: post?.category_id ?? '',
     category_ids: chosen,
   };
@@ -448,7 +450,16 @@ export function editorPage(
       <div class="panel side-card">
         <h3>其他</h3>
         <label class="switch" style="margin-bottom:8px"><input type="checkbox" id="f-featured"${data.featured ? ' checked' : ''}> 置顶推荐</label>
-        <div style="margin:0 0 14px;color:var(--dim-2);font-size:12px;line-height:1.6">开启后显示在首页顶部推荐位，并带「置顶推荐」标签；全站只保留一篇置顶，开启这篇会自动取消其他文章。</div>
+        <div id="featured-opts" style="display:${data.featured ? 'block' : 'none'};margin:0 0 12px">
+          <label class="hint" for="f-featured-role" style="display:block;margin:0 0 5px">推荐角色</label>
+          <select class="select" id="f-featured-role" style="width:100%;margin-bottom:8px">
+            <option value="rotate"${data.featured_role === 'rotate' ? ' selected' : ''}>轮换位</option>
+            <option value="anchor"${data.featured_role === 'anchor' ? ' selected' : ''}>主编位（固定第一位）</option>
+          </select>
+          <label class="hint" for="f-featured-until" style="display:block;margin:0 0 5px">推荐到期</label>
+          <input class="input" type="date" id="f-featured-until" value="${esc(data.featured_until)}" style="width:100%">
+        </div>
+        <div style="margin:0 0 14px;color:var(--dim-2);font-size:12px;line-height:1.6">主编位最多 1 篇、轮换位最多 3 篇；到期自动退出，留空按 30 天计算。</div>
         ${post ? `<button class="btn danger sm block" type="button" id="btn-delete">删除这篇文章</button>` : ''}
       </div>
     </aside>

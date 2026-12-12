@@ -18,6 +18,8 @@ export interface PostRow {
   cover: string | null;
   status: 'draft' | 'published';
   featured: number;
+  featured_role?: 'anchor' | 'rotate' | string;
+  featured_until?: string | null;
   views: number;
   reading_time: number;
   published_at: string | null;

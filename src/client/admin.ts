@@ -389,6 +389,8 @@ function mountEditor(): void {
     cover: string;
     status: string;
     featured: number;
+    featured_role?: string;
+    featured_until?: string;
     category_id?: number | string;
     category_ids?: (number | string)[];
   };
@@ -441,6 +443,14 @@ function mountEditor(): void {
   const summaryEl = document.getElementById('f-summary') as HTMLTextAreaElement;
   const coverEl = document.getElementById('f-cover') as HTMLInputElement;
   const featuredEl = document.getElementById('f-featured') as HTMLInputElement;
+  const featuredOpts = document.getElementById('featured-opts') as HTMLElement | null;
+  const featuredRoleEl = document.getElementById('f-featured-role') as HTMLSelectElement | null;
+  const featuredUntilEl = document.getElementById('f-featured-until') as HTMLInputElement | null;
+  function syncFeatured(): void {
+    if (featuredOpts) featuredOpts.style.display = featuredEl.checked ? 'block' : 'none';
+  }
+  featuredEl.addEventListener('change', syncFeatured);
+  syncFeatured();
   const categoryBoxes = Array.from(
     document.querySelectorAll<HTMLInputElement>('input[data-cat]'),
   );
@@ -555,6 +565,8 @@ function mountEditor(): void {
       content: view.state.doc.toString(),
       cover: coverEl.value.trim(),
       featured: featuredEl.checked ? 1 : 0,
+      featured_role: featuredRoleEl?.value || 'rotate',
+      featured_until: featuredUntilEl?.value || '',
       status,
       category_ids: ids,
       category_id: ids[0] ?? null,

@@ -296,7 +296,7 @@ ${canonical ? `<meta property="og:url" content="${esc(canonical)}">` : ''}
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="${esc(favicon)}"${/\.svg(?:[?#].*)?$/i.test(favicon) ? ' type="image/svg+xml"' : ''}>
 <link rel="alternate" type="application/rss+xml" title="${esc(siteTitle)}" href="/rss.xml">
-<link rel="stylesheet" href="/assets/site.css?v=55">
+<link rel="stylesheet" href="/assets/site.css?v=57">
 <script src="/theme.js?v=2"></script>
 ${opts.head || ''}
 </head>
@@ -335,7 +335,7 @@ ${opts.hideChrome ? '' : `<footer class="site-foot">
     </div>
   </div>
 </footer>`}
-<script src="/site.js?v=11" defer></script>
+<script src="/site.js?v=13" defer></script>
 </body>
 </html>`;
 }
@@ -376,7 +376,7 @@ export function pager(base: string, page: number, totalPages: number): string {
 export interface HomeData {
   posts: PostRow[];
   latest: PostRow | null;
-  featured: PostRow | null;
+  featured: PostRow[];
   totalPosts: number;
   categoryCount: number;
   lastUpdated: string | null;
@@ -388,24 +388,58 @@ const HOME_CARDS = 6;
 export function homePage(settings: Settings, url: URL, data: HomeData): string {
   const origin = originOf(settings, url);
   const siteTitle = settings.site_title || 'NEXUS';
-  const featured = data.featured || data.latest;
-  const pinned = !!data.featured;
-  const rest = (featured ? data.posts.filter((p) => p.id !== featured.id) : data.posts).slice(0, HOME_CARDS);
+  const featuredList = Array.isArray(data.featured) ? data.featured : [];
+  const featured = featuredList[0] || data.latest;
+  const pinned = featuredList.length > 0;
+  const featuredItems = featuredList.length ? featuredList : featured ? [featured] : [];
+  const featuredIds = new Set(featuredItems.map((p) => p.id));
+  const rest = (featured ? data.posts.filter((p) => !featuredIds.has(p.id)) : data.posts).slice(0, HOME_CARDS);
+  const rotate = featuredItems.length > 1;
+  const hasAnchor = featuredItems.some((p) => p.featured_role === 'anchor');
   const storageLabel = `d1 + r2${settings.media_storage === 'telegram' ? ' + tg' : ''}`;
   const upStart = settings.installed_at ? uptimeStart(settings.installed_at) : NaN;
   const upLine = Number.isFinite(upStart)
     ? `<div class="term-line"><s>uptime</s><span class="val uptime" data-since="${upStart}" data-lang="en">${uptimeSpanEn(Math.max(0, Math.floor((Date.now() - upStart) / 1000)))}</span></div>`
     : '';
 
+  const fcMedia = featuredItems
+    .map(
+      (post, i) => `<div class="fc-slide fc-media-slide${i === 0 ? ' on' : ''}" data-fc-slide="${i}">${
+        post.cover
+          ? `<img src="${esc(post.cover)}" alt="" loading="${i === 0 ? 'eager' : 'lazy'}">`
+          : `<div class="post-cover ph" style="height:100%">置顶</div>`
+      }</div>`,
+    )
+    .join('');
+  const fcBody = featuredItems
+    .map(
+      (post, i) => `<div class="fc-slide fc-body-slide${i === 0 ? ' on' : ''}" data-fc-slide="${i}"${hasAnchor && i === 0 ? ' data-fc-anchor' : ''} data-fc-body-slide data-fc-slug="${esc(post.slug)}">
+        <div><span class="badge-status${post.featured_role === 'anchor' ? ' pinned' : ''}">${post.featured_role === 'anchor' ? '主编推荐' : pinned ? '轮换推荐' : '最新发布'}</span></div>
+        <div class="meta"><span>${formatDate(post.published_at || post.created_at)}</span><span>·</span><span>${post.reading_time || 1} 分钟阅读</span><span>·</span><span>${post.views} 次浏览</span></div>
+        <h2><a href="/post/${encodeURIComponent(post.slug)}">${esc(post.title)}</a></h2>
+        <p>${esc(post.summary || excerptFrom(post.content, 130))}</p>
+        <div><a class="btn ghost" href="/post/${encodeURIComponent(post.slug)}">阅读全文 ${ICON.arrow}</a></div>
+      </div>`,
+    )
+    .join('');
+  const fcDots = rotate
+    ? `<div class="fc-dots" role="tablist" aria-label="推荐切换">${featuredItems
+        .map(
+          (post, i) =>
+            `<button type="button" class="fc-dot${i === 0 ? ' on' : ''}" data-fc-dot="${i}" role="tab" aria-selected="${i === 0 ? 'true' : 'false'}" aria-label="第 ${i + 1} 篇：${esc(post.title)}"></button>`,
+        )
+        .join('')}<button type="button" class="fc-pause" data-fc-pause aria-label="暂停自动轮换">Ⅱ</button></div>`
+    : '';
   const featuredHtml = featured
-    ? `<div class="featured">
-        <div class="fc-media">${featured.cover ? `<img src="${esc(featured.cover)}" alt="" loading="eager">` : `<div class="post-cover ph" style="height:100%">置顶</div>`}</div>
+    ? `<div class="featured fc-rotator" data-fc-rotator data-fc-interval="4500" data-fc-anchor-interval="7000" role="region" aria-label="${rotate ? '置顶推荐轮换' : '置顶推荐'}">
+        <div class="fc-media">
+          <div class="fc-stack">${fcMedia}</div>
+          <div class="fc-scan" aria-hidden="true"></div>
+          <div class="fc-hud" aria-hidden="true"><i></i><span data-fc-count>01 / ${String(featuredItems.length).padStart(2, '0')}</span></div>
+          ${fcDots}
+        </div>
         <div class="fc-body">
-          <div><span class="badge-status${pinned ? ' pinned' : ''}">${pinned ? '置顶推荐' : '最新发布'}</span></div>
-          <div class="meta"><span>${formatDate(featured.published_at || featured.created_at)}</span><span>·</span><span>${featured.reading_time || 1} 分钟阅读</span><span>·</span><span>${featured.views} 次浏览</span></div>
-          <h2><a href="/post/${encodeURIComponent(featured.slug)}">${esc(featured.title)}</a></h2>
-          <p>${esc(featured.summary || excerptFrom(featured.content, 130))}</p>
-          <div><a class="btn ghost" href="/post/${encodeURIComponent(featured.slug)}">阅读全文 ${ICON.arrow}</a></div>
+          <div class="fc-stack">${fcBody}</div>
         </div>
       </div>`
     : '';
@@ -417,7 +451,7 @@ export function homePage(settings: Settings, url: URL, data: HomeData): string {
       <h1>${esc(settings.site_tagline || '在边缘运行的博客内核')}<br><em>零服务器 · 全球边缘</em></h1>
       <p class="lede">${esc(settings.site_description || '')}</p>
       <div class="hero-actions">
-        <a class="btn primary" href="${featured ? `/post/${encodeURIComponent(featured.slug)}` : '#latest'}">开始阅读 ${ICON.arrow}</a>
+        <a class="btn primary" href="${featured ? `/post/${encodeURIComponent(featured.slug)}` : '#latest'}"${rotate ? ' data-fc-hero' : ''}>开始阅读 ${ICON.arrow}</a>
         <a class="btn ghost" href="/about">关于本站</a>
       </div>
       <div class="hero-stats">
