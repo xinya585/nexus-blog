@@ -6,7 +6,9 @@
   "compatibility_flags": ["nodejs_compat"],
   "assets": {
     "directory": "./public",
-    "binding": "ASSETS"
+    "binding": "ASSETS",
+    // 只让下面这些静态资源先走 Worker，好给它们下发长缓存头；其余仍由静态资源层直接返回
+    "run_worker_first": ["/assets/*", "/site.js", "/theme.js", "/favicon.svg", "/robots.txt"]
   },
   "observability": {
     "enabled": true

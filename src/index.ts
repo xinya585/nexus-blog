@@ -336,15 +336,91 @@ function harden(res: Response): Response {
   return out;
 }
 
+/* ----------------------------------------------------- edge cache (华南/国内) */
+/** 页面在 Cloudflare 边缘节点缓存多久（每个节点各自缓存，命中时不再查 D1）。 */
+const PAGE_CACHE_SECONDS = 90;
+/** RSS / sitemap 缓存更久，反正它们更新频率低。 */
+const FEED_CACHE_SECONDS = 600;
+/** 带 ?v= 版本号的静态资源可以一年强缓存。 */
+const STATIC_MAX_AGE = 31536000;
+
+function isEdgeCacheablePath(path: string): boolean {
+  return (
+    path === '/' ||
+    path === '/posts' ||
+    path === '/about' ||
+    path === '/rss.xml' ||
+    path === '/sitemap.xml' ||
+    path.startsWith('/post/') ||
+    path.startsWith('/p/')
+  );
+}
+
+/** 登录用户（后台）的页面带管理入口，绝不能进公共缓存。 */
+function hasSession(req: Request): boolean {
+  return (req.headers.get('cookie') || '').includes('nx_session=');
+}
+
+function edgeCache(): Cache | undefined {
+  const store = (globalThis as unknown as { caches?: { default?: Cache } }).caches;
+  return store?.default;
+}
+
+function safeDecode(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 export default {
   async fetch(req: Request, env: Env, executionCtx?: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
     const path = url.pathname;
+    const cache = edgeCache();
 
     // Static assets are served straight from the ASSETS binding.
-    if (path.startsWith('/assets/') || path === '/favicon.svg' || path === '/robots.txt' || path === '/site.js') {
+    const isStatic =
+      path.startsWith('/assets/') ||
+      path === '/favicon.svg' ||
+      path === '/robots.txt' ||
+      path === '/site.js' ||
+      path === '/theme.js';
+    if (isStatic) {
       const res = await env.ASSETS.fetch(req);
-      if (res.status !== 404) return harden(res);
+      if (res.status !== 404) {
+        const out = harden(res);
+        // 页面里引用静态资源都带 ?v=版本号，可以放心长缓存，省掉每次的条件请求。
+        out.headers.set(
+          'cache-control',
+          url.searchParams.has('v')
+            ? `public, max-age=${STATIC_MAX_AGE}, immutable`
+            : 'public, max-age=3600',
+        );
+        return out;
+      }
+    }
+
+    // 页面级边缘缓存：命中时直接返回缓存 HTML，不再查 D1。
+    const cacheable = req.method === 'GET' && !!cache && isEdgeCacheablePath(path) && !hasSession(req);
+    if (cacheable && cache) {
+      const hit = await cache.match(req);
+      if (hit) {
+        const out = harden(hit);
+        out.headers.set('x-edge-cache', 'HIT');
+        // 出自缓存也要照常计一次浏览，保持浏览量统计不断档。
+        const slug = path.startsWith('/post/') ? safeDecode(path.slice('/post/'.length)) : '';
+        if (slug && executionCtx) {
+          executionCtx.waitUntil(
+            env.DB.prepare(`UPDATE posts SET views = views + 1 WHERE slug = ? AND status = 'published'`)
+              .bind(slug)
+              .run()
+              .catch(() => undefined),
+          );
+        }
+        return out;
+      }
     }
 
     const matched = router.match(req.method, path);
@@ -364,7 +440,18 @@ export default {
 
     try {
       const res = await matched.handler(ctx);
-      return harden(res);
+      const out = harden(res);
+      if (cacheable && cache && res.status === 200) {
+        const ttl = path === '/rss.xml' || path === '/sitemap.xml' ? FEED_CACHE_SECONDS : PAGE_CACHE_SECONDS;
+        const stored = new Headers(out.headers);
+        stored.delete('set-cookie');
+        stored.set('cache-control', `public, max-age=${ttl}, s-maxage=${ttl}`);
+        out.headers.set('cache-control', `public, max-age=0, s-maxage=${ttl}`);
+        out.headers.set('x-edge-cache', 'MISS');
+        const body = await out.clone().arrayBuffer();
+        if (executionCtx) executionCtx.waitUntil(cache.put(req, new Response(body, { status: 200, headers: stored })));
+      }
+      return out;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       console.error('request failed', path, message);
