@@ -446,7 +446,8 @@ export default {
         const stored = new Headers(out.headers);
         stored.delete('set-cookie');
         stored.set('cache-control', `public, max-age=${ttl}, s-maxage=${ttl}`);
-        out.headers.set('cache-control', `public, max-age=0, s-maxage=${ttl}`);
+        // 浏览器端也用同一个短 TTL：max-age=0 会被 Cloudflare 的浏览器缓存设置改写成 4 小时，反而更不新鲜
+        out.headers.set('cache-control', `public, max-age=${ttl}, s-maxage=${ttl}`);
         out.headers.set('x-edge-cache', 'MISS');
         const body = await out.clone().arrayBuffer();
         if (executionCtx) executionCtx.waitUntil(cache.put(req, new Response(body, { status: 200, headers: stored })));
